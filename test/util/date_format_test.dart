@@ -19,4 +19,33 @@ void main() {
       expect(formatShortDate('2026-01-05T00:00:00Z'), '2026.01.05');
     });
   });
+
+  group('hasSeparatedDates', () {
+    test('이어진 날짜면 false', () {
+      expect(hasSeparatedDates(['2026-08-07', '2026-08-08', '2026-08-09']), isFalse);
+    });
+
+    test('월이 바뀌어도 이어진 날짜면 false', () {
+      expect(hasSeparatedDates(['2026-07-31', '2026-08-01']), isFalse);
+    });
+
+    test('하루라도 건너뛰면 true', () {
+      expect(hasSeparatedDates(['2026-08-07', '2026-08-09']), isTrue);
+    });
+
+    test('날짜가 하나거나 없으면 false', () {
+      expect(hasSeparatedDates(['2026-08-07']), isFalse);
+      expect(hasSeparatedDates([]), isFalse);
+    });
+  });
+
+  group('formatDateList', () {
+    test('같은 해면 연도를 한 번만 표시한다', () {
+      expect(formatDateList(['2026-08-07', '2026-08-09']), '2026.08.07 · 08.09');
+    });
+
+    test('해가 바뀌면 연도를 다시 표시한다', () {
+      expect(formatDateList(['2026-12-30', '2027-01-01']), '2026.12.30 · 2027.01.01');
+    });
+  });
 }

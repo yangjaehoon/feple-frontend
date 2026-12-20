@@ -15,3 +15,25 @@ String? formatShortDate(String? iso) {
     return iso;
   }
 }
+
+/// ISO 날짜 목록(이른 날짜순)에 하루 넘게 벌어진 구간이 있는지. 파싱할 수 없는 값은 무시한다.
+bool hasSeparatedDates(List<String> isoDates) {
+  final dates = isoDates.map(DateTime.tryParse).nonNulls.toList();
+  for (var i = 1; i < dates.length; i++) {
+    final previous = dates[i - 1];
+    final nextDay = DateTime(previous.year, previous.month, previous.day + 1);
+    if (dates[i].isAfter(nextDay)) return true;
+  }
+  return false;
+}
+
+/// ISO 날짜 목록을 '2026.08.07 · 08.09'처럼 나열한다. 연도는 바뀔 때만 표시한다.
+String formatDateList(List<String> isoDates) {
+  String? previousYear;
+  return isoDates.map(formatShortDate).nonNulls.map((date) {
+    final year = date.split('.').first;
+    final label = year == previousYear ? date.substring(year.length + 1) : date;
+    previousYear = year;
+    return label;
+  }).join(' · ');
+}

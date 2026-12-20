@@ -13,6 +13,7 @@ void main() {
 
   const scheduleJson = '[{"festivalId":10,"title":"Summer Festival",'
       '"location":"Seoul","startDate":"2099-07-01","endDate":"2099-07-03",'
+      '"performanceDates":["2099-07-01","2099-07-03"],'
       '"posterUrl":"https://img.example.com/p.jpg","eventType":"FESTIVAL",'
       '"coArtists":[]}]';
 
@@ -44,6 +45,7 @@ void main() {
       expect(schedules, hasLength(1));
       expect(schedules.first.festivalId, 10);
       expect(schedules.first.eventType, EventType.festival);
+      expect(schedules.first.performanceDates, ['2099-07-01', '2099-07-03']);
     });
 
     test('빈 목록을 반환한다', () async {

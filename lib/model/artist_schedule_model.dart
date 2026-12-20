@@ -23,6 +23,10 @@ class ArtistScheduleModel {
   final String? location;
   final String? startDate;
   final String? endDate;
+
+  /// 실제 출연일(이른 날짜순). 날짜 미정이면 비어 있고, 이때 [startDate]~[endDate]는
+  /// 페스티벌 기간이다.
+  final List<String> performanceDates;
   final String? posterUrl;
   final EventType eventType;
   final List<CoArtistInfo> coArtists;
@@ -34,6 +38,7 @@ class ArtistScheduleModel {
     this.location,
     this.startDate,
     this.endDate,
+    this.performanceDates = const [],
     this.posterUrl,
     required this.eventType,
     required this.coArtists,
@@ -48,7 +53,25 @@ class ArtistScheduleModel {
     return date.isBefore(DateTime(today.year, today.month, today.day));
   }
 
-  String get dateRange {
+  /// 화면에 표시할 날짜. 하루씩 떨어져 출연하면 중간 날짜에도 출연하는 것처럼 보이지
+  /// 않도록 출연일을 하나씩 나열한다.
+  /// 예) 이어진 날짜 '2026.08.07 ~ 2026.08.08', 떨어진 날짜 '2026.08.07 · 08.09'
+  String get dateLabel =>
+      _isSeparated ? formatDateList(performanceDates) : _dateRange;
+
+  bool get _isSeparated => hasSeparatedDates(performanceDates);
+
+  /// 기기 캘린더에 저장할 종료일. 캘린더는 한 번에 일정 하나만 추가할 수 있어, 떨어진
+  /// 날짜면 출연하지 않는 날까지 덮지 않도록 첫 출연일 하루로 저장하고 전체 출연일은
+  /// [calendarDescription]에 적는다.
+  String? get calendarEndDate => _isSeparated ? startDate : endDate;
+
+  String get calendarDescription => [
+        if (_isSeparated) dateLabel,
+        if (description != null && description!.isNotEmpty) description!,
+      ].join('\n');
+
+  String get _dateRange {
     final start = formatShortDate(startDate);
     if (start == null) return '';
     final end = formatShortDate(endDate);
@@ -63,6 +86,7 @@ class ArtistScheduleModel {
       location: json.strOrNull('location'),
       startDate: json.strOrNull('startDate'),
       endDate: json.strOrNull('endDate'),
+      performanceDates: json.stringList('performanceDates'),
       posterUrl: json.strOrNull('posterUrl'),
       eventType: EventType.fromString(json.strOrNull('eventType')) ??
           EventType.festival,

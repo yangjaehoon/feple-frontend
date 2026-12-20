@@ -89,8 +89,8 @@ class _ScheduleListTileState extends State<ScheduleListTile>
           context,
           title: item.title,
           startDate: item.startDate,
-          endDate: item.endDate,
-          description: item.description ?? '',
+          endDate: item.calendarEndDate,
+          description: item.calendarDescription,
           location: item.location ?? '',
         ),
       ),
@@ -184,11 +184,14 @@ class _ScheduleListTileState extends State<ScheduleListTile>
                 color: _c(colors.textSecondary),
               ),
               const SizedBox(width: AppDimens.space4),
-              Text(
-                item.dateRange,
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeXs,
-                  color: _c(colors.textSecondary),
+              // 출연일이 여러 개면 길어질 수 있어 폭을 넘으면 다음 줄로 넘긴다
+              Flexible(
+                child: Text(
+                  item.dateLabel,
+                  style: TextStyle(
+                    fontSize: AppDimens.fontSizeXs,
+                    color: _c(colors.textSecondary),
+                  ),
                 ),
               ),
             ],

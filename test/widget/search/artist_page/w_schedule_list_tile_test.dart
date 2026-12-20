@@ -23,6 +23,8 @@ ArtistScheduleModel _schedule({
   String title = '일정',
   String? location,
   String? startDate,
+  String? endDate,
+  List<String> performanceDates = const [],
   List<CoArtistInfo> coArtists = const [],
 }) =>
     ArtistScheduleModel(
@@ -30,6 +32,8 @@ ArtistScheduleModel _schedule({
       title: title,
       location: location,
       startDate: startDate,
+      endDate: endDate,
+      performanceDates: performanceDates,
       eventType: EventType.festival,
       coArtists: coArtists,
     );
@@ -106,6 +110,32 @@ void main() {
       expect(find.text('락 페스티벌'), findsOneWidget);
       expect(find.text('서울'), findsOneWidget);
       expect(find.text('2026.08.01'), findsOneWidget);
+    });
+
+    testWidgets('떨어진 날짜에 출연하면 기간이 아니라 출연일을 나열한다', (tester) async {
+      await pump(
+        tester,
+        item: _schedule(
+          startDate: '2026-08-07',
+          endDate: '2026-08-09',
+          performanceDates: const ['2026-08-07', '2026-08-09'],
+        ),
+      );
+
+      expect(find.text('2026.08.07 · 08.09'), findsOneWidget);
+    });
+
+    testWidgets('이어진 날짜에 출연하면 기간으로 보여준다', (tester) async {
+      await pump(
+        tester,
+        item: _schedule(
+          startDate: '2026-08-07',
+          endDate: '2026-08-08',
+          performanceDates: const ['2026-08-07', '2026-08-08'],
+        ),
+      );
+
+      expect(find.text('2026.08.07 ~ 2026.08.08'), findsOneWidget);
     });
 
     testWidgets('함께 출연하는 아티스트를 보여준다', (tester) async {
@@ -185,6 +215,25 @@ void main() {
       expect(calendarCalls.single.method, 'add2Cal');
       expect(calendarCalls.single.arguments['title'], '락페스티벌');
       expect(calendarCalls.single.arguments['location'], '인천 송도');
+    });
+
+    testWidgets('떨어진 날짜면 첫 출연일만 저장하고 전체 출연일은 설명에 적는다', (tester) async {
+      await pump(
+        tester,
+        item: _schedule(
+          startDate: '2026-08-07',
+          endDate: '2026-08-09',
+          performanceDates: const ['2026-08-07', '2026-08-09'],
+        ),
+        showCalendarAction: true,
+      );
+
+      await tester.tap(find.byIcon(Icons.event_available_rounded));
+      await tester.pump();
+
+      final arguments = calendarCalls.single.arguments;
+      expect(arguments['desc'], '2026.08.07 · 08.09');
+      expect(arguments['endDate'], DateTime(2026, 8, 8).millisecondsSinceEpoch);
     });
 
     testWidgets('날짜가 없으면 에러 스낵바를 보여주고 저장하지 않는다', (tester) async {

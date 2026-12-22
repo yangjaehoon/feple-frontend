@@ -14,11 +14,10 @@
 ### CI/CD
 GitHub Actions 워크플로:
 - `ci.yml` — push·PR → main 시 `flutter analyze` + `flutter test`(커버리지 하한선 포함) 게이트.
-- `claude-code-review.yml` — PR 생성·업데이트 시 Claude 자동 코드리뷰. 참고용이며 머지 게이트가
-  아니다. Dependabot PR은 시크릿 미접근으로 동작하지 않는다.
 - `claude.yml` — 이슈·PR에서 `@claude` 멘션 시 응답.
 
-`CLAUDE_CODE_OAUTH_TOKEN` 시크릿은 구독 계정에서 `claude setup-token`으로 발급한 토큰이어야 한다 — 비구독 계정 토큰이면 리뷰가 조용히 즉시 실패한다.
+`CLAUDE_CODE_OAUTH_TOKEN` 시크릿은 구독 계정에서 `claude setup-token`으로 발급한 토큰이어야 한다 — 비구독 계정 토큰이면 `@claude` 응답이 조용히 즉시 실패한다.
+PR마다 돌던 자동 리뷰(`claude-code-review.yml`)는 커밋 전 로컬 `/code-review`와 겹쳐 2026-12에 제거했다.
 
 ### 자주 쓰는 명령어
 ```bash

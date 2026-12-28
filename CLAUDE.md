@@ -55,6 +55,7 @@ fvm flutter build appbundle --release  # Play Store 제출용 AAB 빌드
 - 포맷팅 코드가 3개 이상 파일에 인라인 반복되면 데이터 소유 클래스에 getter로 이동 (`TimetableEntry.timeRange`, `DateTime.toYMD`, `NotificationModel.formattedDate` 등)
 - Notifier 단위 테스트: `mocktail` 사용; `sl<>` 의존성은 setUp에서 `sl.registerSingleton<T>(mock)`, tearDown에서 `sl.unregister<T>()`; 생성자 주입 notifier는 mock 직접 전달
 - `HapticFeedback` 등 플랫폼 채널 호출하는 notifier 테스트: `main()` 첫 줄에 `TestWidgetsFlutterBinding.ensureInitialized()` 필요
+- 테스트의 `.tr()`은 실제 ko 번역을 돌려준다 — `test/flutter_test_config.dart`가 모든 테스트 전에 번역을 전역에 넣는다. 그래서 테스트 데이터·트리거 버튼 라벨이 번역 문구와 겹치면 `findsOneWidget`이 2개를 찾는다(예: 트리거 버튼 '신고하기' = `report_submit`). 키 문자열 자체로 찾지 말 것
 - `try-finally` notifier는 예외가 caller로 propagate — 테스트에서 `await notifier.method()` 직접 호출 시 실패; `await expectLater(notifier.method(), throwsException)` 사용
 - 위젯 파일에서 `AppColors.skyBlue` 직접 참조 금지 → `colors.activate` 사용; `AppColors.sunnyYellow` → `colors.accentColor` 사용 (그라디언트 배열·테마 정의 파일은 예외)
 - submit 버튼: `ElevatedButton` 직접 사용 금지 → `LoadingButton(label, onPressed, isLoading, backgroundColor: colors.activate)` — `lib/common/widget/w_loading_button.dart`

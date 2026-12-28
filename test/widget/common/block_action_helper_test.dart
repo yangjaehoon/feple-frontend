@@ -66,7 +66,7 @@ void main() {
     if (requireConfirm) {
       final confirmLabel = (block ? 'block' : 'unblock').tr();
       if (confirmTap) {
-        await tester.tap(find.text(confirmLabel));
+        await tester.tap(find.widgetWithText(TextButton, confirmLabel));
       } else {
         await tester.tap(find.text('cancel'.tr()));
       }

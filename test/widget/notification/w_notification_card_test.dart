@@ -80,7 +80,7 @@ void main() {
       // TapScale의 Semantics가 버튼이라 하위 Text들의 라벨과 합쳐지므로
       // 정확한 문자열이 아닌 포함 여부로 검사
       expect(
-        find.bySemanticsLabel(RegExp('unread_notification')),
+        find.bySemanticsLabel(RegExp(RegExp.escape('unread_notification'.tr()))),
         findsOneWidget,
       );
       handle.dispose();
@@ -91,7 +91,7 @@ void main() {
       await _pump(tester, item: _item(read: true));
 
       expect(
-        find.bySemanticsLabel(RegExp('unread_notification')),
+        find.bySemanticsLabel(RegExp(RegExp.escape('unread_notification'.tr()))),
         findsNothing,
       );
       handle.dispose();

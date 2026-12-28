@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/widget/w_app_text_field.dart';
+import 'package:feple/common/util/password_validator.dart';
 import 'package:feple/common/widget/w_nickname_field.dart';
 import 'package:feple/login/s_signup.dart';
 import 'package:feple/login/w_password_checklist.dart';
@@ -79,7 +80,8 @@ void main() {
       await tester.tap(find.text('register'.tr()));
       await tester.pump();
 
-      expect(find.textContaining('password_min_length'.tr()), findsOneWidget);
+      // 비밀번호 체크리스트에도 같은 "8자 이상" 문구가 있어, 부분 일치가 아니라 검증 에러 전문으로 찾는다
+      expect(find.text(PasswordValidator.validate('abc')!), findsOneWidget);
     });
 
     testWidgets('닉네임을 입력했지만 중복확인을 하지 않으면 확인 요청 에러가 표시된다', (tester) async {

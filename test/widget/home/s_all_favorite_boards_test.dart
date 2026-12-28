@@ -7,10 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-FavoriteBoard _artistBoard({String id = 'artist_1', String name = '아티스트'}) =>
+FavoriteBoard _artistBoard({String id = 'artist_1', String name = '테스트 가수'}) =>
     FavoriteBoard(boardId: id, type: FavoriteBoardType.artist, entityId: 1, entityName: name);
 
-FavoriteBoard _festivalBoard({String id = 'festival_1', String name = '축제'}) =>
+FavoriteBoard _festivalBoard({String id = 'festival_1', String name = '테스트 축제'}) =>
     FavoriteBoard(boardId: id, type: FavoriteBoardType.festival, entityId: 1, entityName: name);
 
 Future<void> _pump(

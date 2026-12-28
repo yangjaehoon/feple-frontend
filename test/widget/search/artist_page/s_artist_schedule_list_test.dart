@@ -80,8 +80,8 @@ void main() {
       final future = DateTime.now().add(const Duration(days: 10));
       final past = DateTime.now().subtract(const Duration(days: 10));
       when(() => mockScheduleService.fetchSchedule(1)).thenAnswer((_) async => [
-            _schedule(festivalId: 1, title: '다가올 일정', startDate: future.toIso8601String()),
-            _schedule(festivalId: 2, title: '지난 일정', startDate: past.toIso8601String()),
+            _schedule(festivalId: 1, title: '다가올 페스티벌', startDate: future.toIso8601String()),
+            _schedule(festivalId: 2, title: '지나간 페스티벌', startDate: past.toIso8601String()),
           ]);
 
       await pump(tester);
@@ -89,8 +89,8 @@ void main() {
 
       expect(find.text('schedule_upcoming'.tr()), findsOneWidget);
       expect(find.text('schedule_past'.tr()), findsOneWidget);
-      expect(find.text('다가올 일정'), findsOneWidget);
-      expect(find.text('지난 일정'), findsOneWidget);
+      expect(find.text('다가올 페스티벌'), findsOneWidget);
+      expect(find.text('지나간 페스티벌'), findsOneWidget);
       expect(find.byIcon(Icons.event_available_rounded), findsNWidgets(2));
     });
 

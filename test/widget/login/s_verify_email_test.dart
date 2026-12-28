@@ -18,7 +18,7 @@ void main() {
         const VerifyEmailScreen(email: 'user@example.com'),
       );
 
-      expect(find.text('verify_email_sent_to'.tr(args: ['user@example.com'])), findsOneWidget);
+      expect(find.text('verify_email_sent_to'.tr(args: ['user@example.com']), findRichText: true), findsOneWidget);
       expect(find.text('verify_email_done_btn'.tr()), findsOneWidget);
       expect(find.text('verify_email_cancel'.tr()), findsOneWidget);
 
@@ -36,12 +36,12 @@ void main() {
       );
 
       expect(
-        find.text('verify_email_send_failed_to'.tr(args: ['user@example.com'])),
+        find.text('verify_email_send_failed_to'.tr(args: ['user@example.com']), findRichText: true),
         findsOneWidget,
       );
       expect(find.text('verify_email_send_failed_hint'.tr()), findsOneWidget);
       expect(
-        find.text('verify_email_sent_to'.tr(args: ['user@example.com'])),
+        find.text('verify_email_sent_to'.tr(args: ['user@example.com']), findRichText: true),
         findsNothing,
       );
 

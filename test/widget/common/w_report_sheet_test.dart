@@ -20,7 +20,7 @@ Widget _trigger({
         onSubmit: onSubmit,
         duplicateErrorKey: duplicateErrorKey,
       ),
-      child: const Text('신고하기'),
+      child: const Text('시트 열기'),
     ),
   );
 }
@@ -30,7 +30,7 @@ void main() {
     testWidgets('열면 제목, 사유 목록, 상세 입력, 액션 버튼이 보인다', (tester) async {
       await pumpCommonWidget(tester, _trigger(onSubmit: (_, _) async {}));
 
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       expect(find.text('report_post'.tr()), findsOneWidget);
@@ -45,7 +45,7 @@ void main() {
 
     testWidgets('사유를 선택하기 전에는 제출 버튼이 비활성화된다', (tester) async {
       await pumpCommonWidget(tester, _trigger(onSubmit: (_, _) async {}));
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       final loadingButton = tester.widget<LoadingButton>(find.byType(LoadingButton));
@@ -54,7 +54,7 @@ void main() {
 
     testWidgets('사유를 선택하면 제출 버튼이 활성화된다', (tester) async {
       await pumpCommonWidget(tester, _trigger(onSubmit: (_, _) async {}));
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('report_reason_spam'.tr()));
@@ -72,7 +72,7 @@ void main() {
         tester,
         _trigger(onSubmit: (_, _) async => submitted = true),
       );
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('report_cancel'.tr()));
@@ -94,7 +94,7 @@ void main() {
           capturedDetail = detail;
         }),
       );
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('report_reason_abuse'.tr()));
@@ -122,7 +122,7 @@ void main() {
           );
         }),
       );
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('report_reason_spam'.tr()));
@@ -147,7 +147,7 @@ void main() {
           );
         }),
       );
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('report_reason_spam'.tr()));
@@ -163,7 +163,7 @@ void main() {
         tester,
         _trigger(onSubmit: (_, _) => Future.delayed(const Duration(milliseconds: 200))),
       );
-      await tester.tap(find.text('신고하기'));
+      await tester.tap(find.text('시트 열기'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('report_reason_spam'.tr()));

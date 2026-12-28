@@ -12,6 +12,9 @@ import 'package:feple/model/festival_preview.dart';
 /// 카드에 노출할 장르 태그 최대 개수 — 카드가 작아 3개 이상이면 줄바꿈으로 높이가 넘칠 수 있음.
 const int _maxGenreTags = 2;
 
+/// 제목 최대 줄 수 — 긴 페스티벌 이름이 1줄에서 잘려 구분이 안 되는 문제로 2줄까지 허용.
+const int _titleMaxLines = 2;
+
 class FestivalPreviewCard extends StatelessWidget {
   final FestivalPreview festival;
   final String? heroTag;
@@ -35,10 +38,15 @@ class FestivalPreviewCard extends StatelessWidget {
     final cardHeight = cardHeightOf(context);
     final posterHeight = posterHeightOf(context);
 
+    // 높이를 고정하지 않고 최소값으로만 둔다 — 제목이 2줄이거나 시스템 글자 크기를
+    // 키우면 정보 영역이 카드 기본 높이를 넘길 수 있어, 넘칠 때는 카드가 늘어나게 한다.
+    // 기본 글자 크기에서는 내용이 cardHeight 안에 들어가 스켈레톤과 높이가 같다.
+    // 포스터(높이+상하 margin = cardHeight)와 정보 영역 모두 위에서부터 배치한다.
     return SurfaceCard(
-      child: SizedBox(
-        height: cardHeight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: cardHeight),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildPoster(posterHeight),
             Expanded(child: _buildInfo(colors, context.isEnglish)),
@@ -110,7 +118,7 @@ class FestivalPreviewCard extends StatelessWidget {
               color: colors.textTitle,
               letterSpacing: -0.3,
             ),
-            maxLines: 1,
+            maxLines: _titleMaxLines,
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: AppDimens.space6),

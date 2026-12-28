@@ -145,12 +145,17 @@ class FestivalPreviewCard extends StatelessWidget {
             children: [
               Icon(Icons.calendar_today_rounded, color: colors.activate, size: 14),
               const SizedBox(width: AppDimens.space4),
-              Text(
-                festival.startDate,
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeXs,
-                  color: colors.textSecondary,
-                  fontWeight: FontWeight.w500,
+              // 장소 줄과 같이 남은 폭 안에서 말줄임 — 큰 글자 배율에서 가로로 넘치지 않게
+              Expanded(
+                child: Text(
+                  festival.startDate,
+                  style: TextStyle(
+                    fontSize: AppDimens.fontSizeXs,
+                    color: colors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -174,26 +179,47 @@ class FestivalPreviewCard extends StatelessWidget {
       .map((key) => key.tr())
       .toList();
 
-  // 장르 태그는 개수가 가변적이라 Expanded(Wrap)으로 감싸 남은 폭 안에서만 줄바꿈되게 하고,
-  // 참석 인원은 고정 길이 텍스트라 그 옆에 남는 공간을 그대로 차지하게 둔다 — Row가 두 가변
-  // 콘텐츠를 나란히 놓아도 폭을 넘기지 않는다(Expanded가 먼저 남은 폭을 계산해줌).
+  // 장르 태그 묶음과 참석 인원을 Row로 나란히 두면 참석 인원이 먼저 폭을 차지해, 남은
+  // 좁은 폭에 갇힌 태그가 글자 단위로 세로 줄바꿈되고(영어 "999 going"은 기본 글자 크기의
+  // 360dp 폭에서도 발생) 큰 글자 배율에서는 가로로도 넘쳤다. Wrap으로 바꿔 한 줄에 들어가면
+  // 기존처럼 태그는 왼쪽·참석 인원은 오른쪽 끝(spaceBetween)에 두고, 모자라면 참석 인원만
+  // 다음 줄로 내린다. 태그 묶음은 항상 전체 폭을 받는다.
+  // spaceBetween이 남는 폭을 나누려면 Wrap이 내용 폭으로 줄어들지 않고 전체 폭을 차지해야 한다.
   Widget _buildTagsRow(AbstractThemeColors colors, List<String> genreLabels) {
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppDimens.space8,
+        runSpacing: AppDimens.space4,
+        children: [
+          if (genreLabels.isNotEmpty) _buildGenreTags(colors, genreLabels),
+          if (festival.attendingCount > 0) _buildAttendingCount(colors),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAttendingCount(AbstractThemeColors colors) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (genreLabels.isNotEmpty) Expanded(child: _buildGenreTags(colors, genreLabels)),
-        if (festival.attendingCount > 0) ...[
-          const SizedBox(width: AppDimens.space8),
-          Icon(Icons.people_outline_rounded, color: colors.activate, size: 14),
-          const SizedBox(width: AppDimens.space4),
-          Text(
+        Icon(Icons.people_outline_rounded, color: colors.activate, size: 14),
+        const SizedBox(width: AppDimens.space4),
+        // 한 줄을 통째로 써도 모자라는 극단적인 경우에만 말줄임
+        Flexible(
+          child: Text(
             'attending_count_short'.tr(args: ['${festival.attendingCount}']),
             style: TextStyle(
               fontSize: AppDimens.fontSizeXs,
               color: colors.textSecondary,
               fontWeight: FontWeight.w500,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-        ],
+        ),
       ],
     );
   }

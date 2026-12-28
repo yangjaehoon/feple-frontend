@@ -158,6 +158,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('좁은 화면에서 글자 크기를 키워도 날짜·장르·참석 인원 줄이 넘치지 않는다', (tester) async {
+      // 작은 안드로이드 폰 폭(360dp) + 앱 허용 최대 글자 배율(2.0). 참석 인원이 태그 옆 폭을
+      // 먼저 차지하던 Row 배치에서는 태그가 글자 단위로 세로 줄바꿈되며 가로·세로로 넘쳤다.
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await _pump(
+        tester,
+        _festival(
+          startDate: _isoDate(3).substring(0, 10),
+          genres: ['BAND', 'DANCE'],
+          attendingCount: 9999,
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('attending_count_short'.tr(args: ['9999'])), findsOneWidget);
+    });
+
     testWidgets('매핑 안 되는 장르만 있으면 태그 영역을 숨긴다', (tester) async {
       await _pump(tester, _festival(genres: ['UNKNOWN_GENRE']));
 

@@ -130,6 +130,34 @@ void main() {
       expect(find.text('attending_count_short'.tr(args: ['999'])), findsOneWidget);
     });
 
+    testWidgets('제목은 2줄까지 보여주고 넘치면 말줄임한다', (tester) async {
+      const longTitle = '아주 아주 긴 이름을 가진 페스티벌 제목이 두 줄을 넘어가는 경우';
+      await _pump(tester, _festival(title: longTitle));
+
+      final title = tester.widget<Text>(find.text(longTitle));
+      expect(title.maxLines, 2);
+      expect(title.overflow, TextOverflow.ellipsis);
+    });
+
+    testWidgets('글자 크기를 키워도 넘치지 않고 카드가 늘어난다', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await _pump(
+        tester,
+        _festival(
+          title: '아주 아주 긴 이름을 가진 페스티벌 제목이 두 줄을 넘어가는 경우',
+          // 실제 API처럼 날짜만 — 기본값(시각 포함 ISO 문자열)은 2배 글자에서 가로로 넘친다
+          startDate: _isoDate(3).substring(0, 10),
+          genres: ['BAND', 'DANCE'],
+        ),
+      );
+
+      // 세로 넘침만 검증한다 — 카드 높이가 고정이면 2줄 제목 + 큰 글자에서 정보 영역이
+      // 카드 높이를 넘어 RenderFlex 세로 overflow가 난다.
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('매핑 안 되는 장르만 있으면 태그 영역을 숨긴다', (tester) async {
       await _pump(tester, _festival(genres: ['UNKNOWN_GENRE']));
 

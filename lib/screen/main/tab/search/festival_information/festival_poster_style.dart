@@ -18,8 +18,10 @@ String? genreI18nKey(String genre) => switch (genre) {
 
 String? ageI18nKey(String age) => switch (age) {
       'ALL_AGES' => 'age_all',
+      'AGE_7'    => 'age_7',
       'AGE_8'    => 'age_8',
       'AGE_12'   => 'age_12',
+      'AGE_14'   => 'age_14',
       'AGE_15'   => 'age_15',
       'AGE_19'   => 'age_19',
       _          => null,
@@ -27,8 +29,10 @@ String? ageI18nKey(String age) => switch (age) {
 
 Color ageDisplayColor(String age) => switch (age) {
       'ALL_AGES' => AppColors.ageRatingBlue,
+      'AGE_7'    => AppColors.ageRatingTeal,
       'AGE_8'    => AppColors.ageRatingLightGreen,
       'AGE_12'   => AppColors.ageRatingGreen,
+      'AGE_14'   => AppColors.ageRatingAmber,
       'AGE_15'   => AppColors.ageRatingOrange,
       'AGE_19'   => AppColors.ageRatingRed,
       _          => Colors.white,

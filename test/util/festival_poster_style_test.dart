@@ -24,6 +24,8 @@ void main() {
     test('알려진 연령 등급은 i18n 키를 반환한다', () {
       expect(ageI18nKey('ALL_AGES'), 'age_all');
       expect(ageI18nKey('AGE_19'), 'age_19');
+      expect(ageI18nKey('AGE_7'), 'age_7');
+      expect(ageI18nKey('AGE_14'), 'age_14');
     });
 
     test('알 수 없는 값은 null을 반환한다', () {
@@ -35,6 +37,8 @@ void main() {
     test('알려진 연령 등급마다 다른 색상을 반환한다', () {
       expect(ageDisplayColor('ALL_AGES'), AppColors.ageRatingBlue);
       expect(ageDisplayColor('AGE_19'), AppColors.ageRatingRed);
+      expect(ageDisplayColor('AGE_7'), AppColors.ageRatingTeal);
+      expect(ageDisplayColor('AGE_14'), AppColors.ageRatingAmber);
     });
 
     test('알 수 없는 값은 흰색을 반환한다', () {

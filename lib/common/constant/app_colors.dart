@@ -67,8 +67,10 @@ class AppColors {
 
   // === Age Restriction Colors ===
   static const Color ageRatingBlue = skyBlue;                 // ALL_AGES
+  static const Color ageRatingTeal = Color(0xFF4DB6AC);       // AGE_7
   static const Color ageRatingLightGreen = Color(0xFF81C784); // AGE_8
   static const Color ageRatingGreen = successGreen;           // AGE_12
+  static const Color ageRatingAmber = Color(0xFFFFC107);      // AGE_14
   static const Color ageRatingOrange = statusPending;         // AGE_15
   static const Color ageRatingRed = Color(0xFFF44336);        // AGE_19
 

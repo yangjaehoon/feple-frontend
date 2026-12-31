@@ -1,6 +1,7 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/constant/timetable_colors.dart';
+import 'package:feple/common/dart/extension/time_of_day_extension.dart';
 import 'package:feple/model/timetable_entry.dart';
 import 'package:feple/screen/main/tab/search/festival_information/my_timetable_store.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_timetable_entry_dialog.dart';
@@ -90,14 +91,20 @@ class _TimetableFullscreenScreenState extends State<TimetableFullscreenScreen> {
     await _saveEntries();
   }
 
+  String _oneHourAfter(String time) {
+    final t = parseHHmm(time);
+    return TimeOfDay(hour: (t.hour + 1) % 24, minute: t.minute).toHHmm;
+  }
+
   Future<void> _openAdd({String? stage, String? startTime}) async {
     if (_range.stages.isEmpty) return;
+    final start = startTime ?? TimeOfDay(hour: _range.startHour, minute: 0).toHHmm;
     final blank = MyTimetableEntry(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       stageName: stage ?? _range.stages.first,
       label: '',
-      startTime: startTime ?? '${_range.startHour.toString().padLeft(2, '0')}:00',
-      endTime: '${(_range.startHour + 1).clamp(0, 23).toString().padLeft(2, '0')}:00',
+      startTime: start,
+      endTime: _oneHourAfter(start),
       colorValue: _nextColor(),
     );
     final result = await showDialog<TimetableEntryDialogResult>(
@@ -241,7 +248,7 @@ class _TimetableFullscreenScreenState extends State<TimetableFullscreenScreen> {
       );
     }
     return TimetableFullscreenGrid(
-      range: _range,
+      range: extendRangeForMySchedule(_range, _currentUserEntries),
       userEntries: _currentUserEntries,
       followedNames: widget.followedNames,
       selectedDate: _selectedDate,

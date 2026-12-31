@@ -135,6 +135,56 @@ void main() {
     });
   });
 
+  group('TimetableFullscreenGrid 배치', () {
+    testWidgets('공연 없이 운영 항목만 있는 날도 카드가 보이고, 탭해도 오류가 없다', (tester) async {
+      var tapped = false;
+      await pump(
+        tester,
+        range: computeTimetableRange([
+          _entry(stageName: TimetableEntry.opsStageName, artistName: '게이트 오픈'),
+        ], '2099-08-01'),
+        onTapGrid: (_, _) => tapped = true,
+      );
+
+      expect(tester.getSize(find.text('게이트 오픈')).width, greaterThan(0));
+      expect(find.text('게이트 오픈').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('게이트 오픈'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(tapped, false);
+    });
+
+    testWidgets('자정을 넘기는 내 일정 카드는 소요 시간만큼의 높이로 그린다', (tester) async {
+      MyTimetableEntry mine(String id, String start, String end) =>
+          MyTimetableEntry(
+            id: id,
+            stageName: 'StageA',
+            label: id,
+            startTime: start,
+            endTime: end,
+            colorValue: 0xFF000000,
+          );
+      double heightOf(String label) => tester
+          .getSize(find
+              .ancestor(of: find.text(label), matching: find.byType(Container))
+              .first)
+          .height;
+
+      await pump(
+        tester,
+        range: TimetableRange(
+          filtered: [_entry(startTime: '20:00', endTime: '21:00')],
+          stages: const ['StageA'],
+          startHour: 20,
+          endHour: 26,
+        ),
+        userEntries: [mine('저녁', '21:30', '22:30'), mine('심야', '23:20', '00:20')],
+      );
+
+      expect(heightOf('심야'), moreOrLessEquals(heightOf('저녁')));
+    });
+  });
+
   group('TimetableFullscreenGrid 탭', () {
     testWidgets('그리드를 탭하면 스테이지와 시각으로 onTapGrid가 호출된다', (tester) async {
       String? tappedStage;

@@ -50,10 +50,7 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
 
   // "페스티벌 하루" 기준 분(0시가 아니라 startHour 이후로 이어짐) — 자정 넘김
   // 항목이 겹침 판정에서 어긋나지 않도록 _toY와 같은 환산을 쓴다.
-  int _minutesOf(String time) {
-    final t = parseHHmm(time);
-    return hourInFestivalDay(t.hour, _startHour) * 60 + t.minute;
-  }
+  int _minutesOf(String time) => minutesInFestivalDay(time, _startHour);
 
   // 선택된 날짜 탭이 지금 진행 중이고 현재 시각이 그리드 범위 안에 있을 때만
   // "지금" 라인 위치를 계산 — 타이머로 갱신하지 않고 build 시점 값만 사용
@@ -84,7 +81,7 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
     // 종료 시각은 시작 + 소요 시간으로 구한다(자정 넘김 시 endTime을 그대로
     // 환산하면 시작보다 작아져 구간이 뒤집히므로).
     final start = _minutesOf(entry.startTime);
-    final end = start + hhmmDurationMinutes(entry.startTime, entry.endTime);
+    final end = start + entry.durationMinutes;
     return _range.filtered.any((official) {
       if (!official.isOps && official.stageName != entry.stageName) return false;
       final officialStart = _minutesOf(official.startTime);
@@ -94,7 +91,8 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
   }
 
   void _handleTap(double pxPerMin, double stageW) {
-    if (_tapPos == null) return;
+    // 공연 없이 운영 항목만 있는 날은 일정을 넣을 스테이지가 없다
+    if (_tapPos == null || _stages.isEmpty) return;
     final pos = _tapPos!;
     _tapPos = null;
 
@@ -191,7 +189,7 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
       double gridH, double pxPerMin, double stageW, AbstractThemeColors colors) {
     final currentTimeTop = _currentTimeTop(pxPerMin);
     return SizedBox(
-      width: _stages.length * stageW,
+      width: opsColumnCount(_stages) * stageW,
       height: gridH,
       child: GestureDetector(
         onTapDown: (d) => _tapPos = d.localPosition,
@@ -307,11 +305,11 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
       final stageIndex = _stages.indexOf(entry.stageName);
       if (stageIndex < 0) return const SizedBox.shrink();
       final rawTop = _toY(entry.startTime, pxPerMin);
-      // MyTimetableEntry는 w_timetable_entry_dialog.dart에서 종료 시각이 시작
-      // 시각보다 뒤여야만 저장 가능하도록 막혀있어(자정 교차 불가)
-      // _toY 차이가 음수가 될 일이 없음 — TimetableEntry(공식 항목)와
-      // 달리 durationMinutes 게터가 없는 별도 모델이라 그대로 유지
-      final cardH = _toY(entry.endTime, pxPerMin) - rawTop;
+      // 종료는 시작 + 소요 시간으로 구한다(자정을 넘기면 endTime이 시작보다 작다).
+      // 그리드 시작보다 이른 부분은 _toY가 상단에 고정하므로 높이에서도 빠진다.
+      final endMinutes =
+          _minutesOf(entry.startTime) + entry.durationMinutes - _startHour * 60;
+      final cardH = endMinutes * pxPerMin - rawTop;
       final colLeft = stageIndex * stageW;
       final overlaps = _overlapsOfficial(entry);
       final left = overlaps ? colLeft + stageW * 0.55 : colLeft + 3;

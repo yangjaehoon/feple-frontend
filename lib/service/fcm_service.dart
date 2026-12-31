@@ -70,7 +70,7 @@ class FcmService {
   StreamSubscription? _openedAppSubscription;
   bool _initialMessageHandled = false;
 
-  /// 마지막으로 시작한 설정. 다음 설정은 이게 끝난 뒤에 돈다.
+  /// 마지막으로 시작한 설정 또는 정리. 다음 작업은 이게 끝난 뒤에 돈다.
   Future<void> _pendingSetup = Future.value();
 
   /// 로그인을 마친 직후에 부른다. 알림 권한을 처음 요청하는 경우 사전 설명
@@ -142,12 +142,14 @@ class FcmService {
 
   // 로그아웃 시 호출 — 서버 토큰 삭제와 구독 해제는 서로 무관해 병렬 실행
   // JWT가 아직 유효한 시점에 호출해야 함 (TokenStore.clear() 전)
-  Future<void> stop() async {
-    await Future.wait([
-      _tokenService.unregister(),
-      _cancelSubscriptions(),
-    ]);
-  }
+  //
+  // 설정과 같은 줄에 세운다 — 콜드스타트 설정이 도는 중에 로그아웃하면, 줄을
+  // 건너뛴 정리가 먼저 끝나고 남은 설정이 뒤늦게 리스너를 걸고 토큰을 다시
+  // 등록해 로그아웃한 기기가 이전 계정의 알림을 계속 받는다.
+  Future<void> stop() => _enqueue(() => Future.wait([
+        _tokenService.unregister(),
+        _cancelSubscriptions(),
+      ]));
 
   /// 현재 걸린 FCM 스트림 구독 3종을 모두 해제하고 참조를 비운다.
   Future<void> _cancelSubscriptions() async {
@@ -164,11 +166,13 @@ class FcmService {
   /// 설정이 겹치지 않게 하나씩 돌린다 — 로그인 때 설정이 권한 안내 창에서
   /// 기다리는 동안 생년월일 확인 뒤 설정이 시작되면, 한쪽의 구독 해제가 다른
   /// 쪽이 구독을 걸기 전에 끝나 리스너(onTokenRefresh 등)가 중복으로 남는다.
-  /// 앞선 설정의 실패는 그 호출부가 이미 보고했으므로 여기서는 무시하고 잇는다.
-  Future<void> _setupInOrder({required bool registerToken}) {
-    final next = _pendingSetup
-        .catchError((Object _) {})
-        .then((_) => _setup(registerToken: registerToken));
+  Future<void> _setupInOrder({required bool registerToken}) =>
+      _enqueue(() => _setup(registerToken: registerToken));
+
+  /// 설정과 정리([stop])를 부른 순서대로 하나씩 돌린다.
+  /// 앞선 작업의 실패는 그 호출부가 이미 받았으므로 여기서는 무시하고 잇는다.
+  Future<void> _enqueue(Future<void> Function() task) {
+    final next = _pendingSetup.catchError((Object _) {}).then((_) => task());
     _pendingSetup = next;
     return next;
   }

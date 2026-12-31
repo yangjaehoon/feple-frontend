@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:feple/screen/notification/fcm_navigation_handler.dart';
 import 'package:feple/service/fcm_notification_handler.dart';
 import 'package:feple/service/fcm_service.dart';
@@ -131,6 +133,25 @@ void main() {
 
     test('_setup 없이 호출해도 예외 없이 완료된다 (구독이 null)', () async {
       await expectLater(service.stop(), completes);
+    });
+
+    test('설정이 도는 중에 불려도 설정이 끝난 뒤에 정리해 리스너와 토큰 등록이 남지 않는다', () async {
+      final events = <String>[];
+      final refreshController = StreamController<String>.broadcast();
+      addTearDown(refreshController.close);
+      when(() => messaging.onTokenRefresh).thenAnswer((_) => refreshController.stream);
+      when(() => notifHandler.initialize())
+          .thenAnswer((_) => Future<void>.delayed(const Duration(milliseconds: 10)));
+      when(() => tokenService.register(language: any(named: 'language')))
+          .thenAnswer((_) async => events.add('register'));
+      when(() => tokenService.unregister()).thenAnswer((_) async => events.add('unregister'));
+
+      final setup = service.resumeSession();
+      await service.stop();
+      await setup;
+
+      expect(events, ['register', 'unregister']);
+      expect(refreshController.hasListener, isFalse);
     });
 
     test('여러 번 호출해도 안전하다', () async {

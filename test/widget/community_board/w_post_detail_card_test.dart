@@ -105,13 +105,15 @@ void main() {
 
     await tester.pumpWidget(wrap(PostDetailCard(
       boardName: '자유 게시판',
-      id: 10,
-      nickname: '작성자',
-      title: title,
-      content: content,
-      likeCount: 5,
-      viewCount: 3,
-      postUserId: postUserId,
+      post: Post(
+        id: 10,
+        nickname: '작성자',
+        title: title,
+        content: content,
+        likeCount: 5,
+        viewCount: 3,
+        userId: postUserId,
+      ),
     )));
     await tester.pump();
   }
@@ -164,14 +166,16 @@ void main() {
           builder: (context) => ElevatedButton(
             onPressed: () => Navigator.of(context, rootNavigator: true).push(
               MaterialPageRoute(
-                builder: (_) => const PostDetailCard(
+                builder: (_) => PostDetailCard(
                   boardName: '자유 게시판',
-                  id: 10,
-                  nickname: '작성자',
-                  title: '제목',
-                  content: '내용',
-                  likeCount: 0,
-                  postUserId: 1,
+                  post: Post(
+                    id: 10,
+                    nickname: '작성자',
+                    title: '제목',
+                    content: '내용',
+                    likeCount: 0,
+                    userId: 1,
+                  ),
                 ),
               ),
             ),

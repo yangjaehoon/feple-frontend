@@ -40,7 +40,7 @@ Future<Widget> resolveContentDestination(ContentType type, int id) async {
       return FestivalInformationFragment(poster: festival);
     case ContentType.post:
       final post = await sl<PostService>().fetchPost(id);
-      return PostDetailCard.fromPost(
+      return PostDetailCard(
         boardName: post.boardDisplayName,
         post: post,
       );

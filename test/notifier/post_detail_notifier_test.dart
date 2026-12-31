@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:feple/model/post_model.dart';
 
 import 'package:feple/common/app_events.dart';
 import 'package:feple/injection.dart';
@@ -544,6 +545,54 @@ void main() {
       await notifier.deleteComment(1);
 
       expect(notifier.comments.map((c) => c.id), [1, 2, 3]);
+    });
+  });
+
+  group('updatePost', () {
+    const draft = PostDraft(title: '새 제목', content: '새 내용');
+
+    setUp(() {
+      AppEvents.postChanged.value = null;
+      when(() => mockPostService.updatePost(
+            postId: 1,
+            title: any(named: 'title'),
+            content: any(named: 'content'),
+            imageObjectKeys: any(named: 'imageObjectKeys'),
+          )).thenAnswer((_) async {});
+    });
+
+    test('수정 후 서버가 저장한 이미지 주소를 돌려주고 목록에 알린다', () async {
+      when(() => mockPostService.fetchPost(1)).thenAnswer((_) async => Post(
+            id: 1,
+            title: '새 제목',
+            content: '새 내용',
+            likeCount: 0,
+            nickname: '작성자',
+            imageUrls: const ['https://cdn/a.jpg'],
+          ));
+
+      expect(await notifier.updatePost(draft), ['https://cdn/a.jpg']);
+      expect(AppEvents.postChanged.value?.postId, 1);
+    });
+
+    test('수정은 됐지만 다시 조회하지 못하면 null을 돌려준다', () async {
+      when(() => mockPostService.fetchPost(1))
+          .thenAnswer((_) async => throw Exception('offline'));
+
+      expect(await notifier.updatePost(draft), isNull);
+      expect(AppEvents.postChanged.value?.postId, 1);
+    });
+
+    test('수정이 실패하면 예외를 그대로 올리고 목록에 알리지 않는다', () async {
+      when(() => mockPostService.updatePost(
+            postId: 1,
+            title: any(named: 'title'),
+            content: any(named: 'content'),
+            imageObjectKeys: any(named: 'imageObjectKeys'),
+          )).thenAnswer((_) async => throw Exception('500'));
+
+      await expectLater(notifier.updatePost(draft), throwsException);
+      expect(AppEvents.postChanged.value, isNull);
     });
   });
 }

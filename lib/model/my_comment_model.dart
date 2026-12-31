@@ -1,4 +1,5 @@
 import 'json_reader.dart';
+import 'post_model.dart';
 
 class MyComment {
   final int commentId;
@@ -20,6 +21,16 @@ class MyComment {
     required this.postLikeCount,
     required this.boardDisplayName,
   });
+
+  /// 상세 화면을 열기 위한 게시글. 이 응답에 없는 값(작성자 id·사진 등)은 비어 있다.
+  Post toPost() => Post(
+        id: postId,
+        title: postTitle,
+        content: postContent,
+        nickname: postNickname,
+        likeCount: postLikeCount,
+        boardDisplayName: boardDisplayName,
+      );
 
   factory MyComment.fromJson(Map<String, dynamic> json) => MyComment(
         commentId: json.integer('commentId'),

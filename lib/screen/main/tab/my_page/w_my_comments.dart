@@ -5,8 +5,7 @@ import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/my_comment_model.dart';
 import 'package:feple/service/user_activity_service.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
-import 'package:feple/common/util/app_route.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
 import 'package:flutter/material.dart';
 
 class MyCommentsView extends StatelessWidget {
@@ -55,17 +54,10 @@ class MyCommentsView extends StatelessWidget {
   ) {
     return ListTile(
       onTap: () async {
-        await Navigator.of(context, rootNavigator: true).push(
-          SlideRoute(
-            builder: (_) => PostDetailCard(
-              boardName: c.boardDisplayName,
-              id: c.postId,
-              nickname: c.postNickname,
-              title: c.postTitle,
-              content: c.postContent,
-              likeCount: c.postLikeCount,
-            ),
-          ),
+        await openPostDetail(
+          context,
+          boardName: c.boardDisplayName,
+          post: c.toPost(),
         );
         reload();
       },

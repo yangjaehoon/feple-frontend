@@ -4,7 +4,7 @@ import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/model/post_model.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
 import 'package:feple/screen/main/tab/search/artist_page/s_artist_page.dart';
 import 'package:feple/screen/main/tab/search/festival_information/f_festival_information.dart';
 import 'package:feple/common/util/app_route.dart';
@@ -168,12 +168,7 @@ class SearchPostTile extends StatelessWidget {
       ),
       onTap: () {
         if (!_canNavigate(context)) return;
-        Navigator.of(context, rootNavigator: true).push(SlideRoute(
-          builder: (_) => PostDetailCard.fromPost(
-            boardName: data.boardDisplayName,
-            post: data,
-          ),
-        ));
+        openPostDetail(context, boardName: data.boardDisplayName, post: data);
       },
     );
   }

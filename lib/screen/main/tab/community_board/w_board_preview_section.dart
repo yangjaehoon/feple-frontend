@@ -6,7 +6,7 @@ import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/screen/main/tab/community_board/w_board_preview_card.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
 import 'package:flutter/material.dart';
 
 /// 아티스트·페스티벌 게시판 미리보기 카드 공통 위젯.
@@ -78,11 +78,7 @@ class BoardPreviewSectionState extends State<BoardPreviewSection>
         SlideRoute(builder: (_) => widget.postListScreenFactory()),
       )),
       onPostTap: (context, post) => guardedNavigate(() async {
-        await Navigator.of(context, rootNavigator: true).push(
-          SlideRoute(
-            builder: (_) => PostDetailCard.fromPost(boardName: boardName, post: post),
-          ),
-        );
+        await openPostDetail(context, boardName: boardName, post: post);
         if (mounted) unawaited(refresh());
       }),
       onRetry: refresh,

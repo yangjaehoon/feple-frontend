@@ -6,14 +6,13 @@ import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/block_action_helper.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
 import 'package:feple/common/util/login_gate.dart';
-import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_keyboard_dismiss.dart';
 import 'package:feple/common/widget/w_write_post.dart';
+import 'package:feple/model/post_draft.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/common/widget/w_report_sheet.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/service/block_service.dart';
-import 'package:feple/service/post_service.dart';
 import 'package:feple/service/report_service.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
@@ -23,9 +22,8 @@ import '../../../../provider/user_provider.dart';
 import '../my_page/user_profile_navigation.dart';
 import 'post_detail_notifier.dart';
 import 'w_comment_input_bar.dart';
-import 'w_comment_section.dart';
-import 'w_edit_comment_dialog.dart';
 import 'w_like_comment_row.dart';
+import 'w_post_comment_area.dart';
 import 'w_post_content_section.dart';
 import 'w_post_detail_app_bar.dart';
 import 'w_post_header_section.dart';
@@ -34,68 +32,19 @@ import 'package:feple/common/util/forced_refresh.dart';
 
 class PostDetailCard extends StatefulWidget {
   final String boardName;
-  final int id;
-  final String nickname;
-  final String title;
-  final String content;
-  final int likeCount;
-  final int viewCount;
-  final bool certified;
-  final String? userRole;
-  final String? profileImageUrl;
-  final List<String> imageUrls;
-  final DateTime? createdAt;
-  final DateTime? updatedAt;
-  final int? postUserId;
-  final bool anonymous;
-  final String? authorLevel;
+  final Post post;
 
   const PostDetailCard({
     super.key,
     required this.boardName,
-    required this.id,
-    required this.nickname,
-    required this.title,
-    required this.content,
-    required this.likeCount,
-    this.viewCount = 0,
-    this.certified = false,
-    this.userRole,
-    this.profileImageUrl,
-    this.imageUrls = const [],
-    this.createdAt,
-    this.updatedAt,
-    this.postUserId,
-    this.anonymous = false,
-    this.authorLevel,
+    required this.post,
   });
-
-  PostDetailCard.fromPost({
-    super.key,
-    required this.boardName,
-    required Post post,
-  }) : id = post.id,
-       nickname = post.nickname,
-       title = post.title,
-       content = post.content,
-       likeCount = post.likeCount,
-       viewCount = post.viewCount,
-       certified = post.certified,
-       userRole = post.userRole,
-       profileImageUrl = post.profileImageUrl,
-       imageUrls = post.imageUrls,
-       createdAt = post.createdAt,
-       updatedAt = post.updatedAt,
-       postUserId = post.userId,
-       anonymous = post.anonymous,
-       authorLevel = post.authorLevel;
 
   @override
   State<PostDetailCard> createState() => _PostDetailCardState();
 }
 
 class _PostDetailCardState extends State<PostDetailCard> {
-  final _postService = sl<PostService>();
   final _reportService = sl<ReportService>();
   final _blockService = sl<BlockService>();
   final _commentController = TextEditingController();
@@ -103,10 +52,8 @@ class _PostDetailCardState extends State<PostDetailCard> {
   int? _replyToCommentId;
   String? _replyToNickname;
 
-  late String _title;
-  late String _content;
-  late List<String> _imageUrls;
-  DateTime? _updatedAt;
+  // 이 화면에서 수정하면 바뀐다
+  late Post _post = widget.post;
 
   void _setReplyTo(int commentId, String nickname) {
     setState(() {
@@ -126,16 +73,12 @@ class _PostDetailCardState extends State<PostDetailCard> {
   @override
   void initState() {
     super.initState();
-    _title = widget.title;
-    _content = widget.content;
-    _imageUrls = widget.imageUrls;
-    _updatedAt = widget.updatedAt;
     // UserProvider가 없는 컨텍스트(일부 위젯 테스트)에서는 게스트로 보지 않는다(기존 동작).
     final userProvider = context.read<UserProvider?>();
     _notifier = PostDetailNotifier(
-      postId: widget.id,
-      initialLikeCount: widget.likeCount,
-      initialViewCount: widget.viewCount,
+      postId: _post.id,
+      initialLikeCount: _post.likeCount,
+      initialViewCount: _post.viewCount,
       isGuest: userProvider != null && userProvider.currentUserId == null,
       onCommentPosted: () {
         if (!mounted) return;
@@ -152,7 +95,7 @@ class _PostDetailCardState extends State<PostDetailCard> {
         context.showErrorSnackbar(key.tr());
       },
       onPostDeleted: () {
-        AppEvents.postChanged.value = PostChangedEvent.deleted(widget.id);
+        AppEvents.postChanged.value = PostChangedEvent.deleted(_post.id);
         if (mounted) Navigator.of(context, rootNavigator: true).pop();
       },
     );
@@ -177,17 +120,6 @@ class _PostDetailCardState extends State<PostDetailCard> {
     );
   }
 
-  Future<String?> _showEditCommentDialog(
-    BuildContext context,
-    String currentContent,
-  ) {
-    return showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => EditCommentDialog(initialContent: currentContent),
-    );
-  }
-
   Future<void> _onMenuSelected(String value) async {
     switch (value) {
       case 'edit':
@@ -199,7 +131,7 @@ class _PostDetailCardState extends State<PostDetailCard> {
       case 'block':
         await _onBlockUser();
       case 'share':
-        unawaited(SharePlus.instance.share(ShareParams(text: '$_title\n\n$_content')));
+        unawaited(SharePlus.instance.share(ShareParams(text: '${_post.title}\n\n${_post.content}')));
     }
   }
 
@@ -209,53 +141,32 @@ class _PostDetailCardState extends State<PostDetailCard> {
       SlideRoute(
         builder: (_) => WritePost(
           title: 'edit_post'.tr(),
-          initialTitle: _title,
-          initialContent: _content,
-          initialImageUrls: _imageUrls,
+          initialTitle: _post.title,
+          initialContent: _post.content,
+          initialImageUrls: _post.imageUrls,
           isEditing: true,
-          onSubmit: (draft) async {
-            final t = draft.title;
-            final c = draft.content;
-            await _postService.updatePost(
-              postId: widget.id,
-              title: t,
-              content: c,
-              imageObjectKeys: draft.imageObjectKeys,
-            );
-            AppEvents.postChanged.value = PostChangedEvent.specific(widget.id);
-            // updatePost는 응답 바디가 없어 서버가 계산한 imageUrls를 알 수 없음 —
-            // 새 이미지를 올린 경우 imgs는 CDN URL이 아닌 S3 objectKey라 그대로 쓰면
-            // 화면에 깨진 이미지가 보이므로 갱신된 게시글을 다시 조회해 교체한다
-            List<String> resolvedImageUrls = _imageUrls;
-            bool imageRefreshFailed = false;
-            try {
-              resolvedImageUrls = (await _postService.fetchPost(
-                widget.id,
-              )).imageUrls;
-            } catch (e) {
-              // 재조회 실패해도 제목·내용 수정 자체는 서버에 이미 반영됐으므로 폐기하지
-              // 않는다 — 다만 화면 피드백 없이 옛 이미지로 조용히 남는 것을 막기 위해
-              // 별도 안내 문구로 알린다
-              debugPrint('post refetch after update error: $e');
-              imageRefreshFailed = true;
-            }
-            if (mounted) {
-              setState(() {
-                _title = t;
-                _content = c;
-                _imageUrls = resolvedImageUrls;
-                _updatedAt = DateTime.now();
-              });
-              if (imageRefreshFailed) {
-                context.showErrorSnackbar('post_updated_image_refresh_failed'.tr());
-              } else {
-                context.showSuccessSnackbar('post_updated'.tr());
-              }
-            }
-          },
+          onSubmit: _submitEdit,
         ),
       ),
     );
+  }
+
+  Future<void> _submitEdit(PostDraft draft) async {
+    final imageUrls = await _notifier.updatePost(draft);
+    if (!mounted) return;
+    setState(() {
+      _post = _post.copyWith(
+        title: draft.title,
+        content: draft.content,
+        imageUrls: imageUrls,
+        updatedAt: DateTime.now(),
+      );
+    });
+    if (imageUrls == null) {
+      context.showErrorSnackbar('post_updated_image_refresh_failed'.tr());
+    } else {
+      context.showSuccessSnackbar('post_updated'.tr());
+    }
   }
 
   Future<void> _onDeletePost() async {
@@ -275,13 +186,13 @@ class _PostDetailCardState extends State<PostDetailCard> {
       context,
       titleKey: 'report_post',
       onSubmit: (reason, detail) =>
-          _reportService.submitReport(widget.id, reason, detail: detail),
+          _reportService.submitReport(_post.id, reason, detail: detail),
       duplicateErrorKey: 'report_duplicate',
     ));
   }
 
   Future<void> _onBlockUser() async {
-    final authorId = widget.postUserId;
+    final authorId = _post.userId;
     if (authorId == null) return;
     if (!await ensureLoggedIn(context)) return;
     if (!mounted) return;
@@ -289,7 +200,7 @@ class _PostDetailCardState extends State<PostDetailCard> {
       context,
       blockService: _blockService,
       userId: authorId,
-      nickname: widget.nickname,
+      nickname: _post.nickname,
       block: true,
     );
     if (success && mounted) Navigator.pop(context);
@@ -306,32 +217,36 @@ class _PostDetailCardState extends State<PostDetailCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             PostHeaderSection(
-              title: _title,
-              nickname: widget.nickname,
-              profileImageUrl: widget.profileImageUrl,
-              certified: widget.certified,
-              userRole: widget.userRole,
-              anonymous: widget.anonymous,
-              authorLevel: widget.authorLevel,
-              createdAt: widget.createdAt,
-              updatedAt: _updatedAt,
+              title: _post.title,
+              nickname: _post.nickname,
+              profileImageUrl: _post.profileImageUrl,
+              certified: _post.certified,
+              userRole: _post.userRole,
+              anonymous: _post.anonymous,
+              authorLevel: _post.authorLevel,
+              createdAt: _post.createdAt,
+              updatedAt: _post.updatedAt,
               onAuthorTap: () => navigateToPostAuthor(
                 context,
-                userId: widget.postUserId,
-                nickname: widget.nickname,
-                profileImageUrl: widget.profileImageUrl,
+                userId: _post.userId,
+                nickname: _post.nickname,
+                profileImageUrl: _post.profileImageUrl,
               ),
             ),
             Divider(thickness: 1, height: 24, color: colors.listDivider),
             PostContentSection(
-              content: _content,
-              imageUrls: _imageUrls,
-              onImageTap: (i) => _showImageViewer(context, _imageUrls, i),
+              content: _post.content,
+              imageUrls: _post.imageUrls,
+              onImageTap: (i) => _showImageViewer(context, _post.imageUrls, i),
             ),
             Divider(thickness: 1, height: 40, color: colors.listDivider),
             _buildInteractionArea(colors, userId),
             const SizedBox(height: AppDimens.space24),
-            _buildCommentArea(userId),
+            PostCommentArea(
+              notifier: _notifier,
+              currentUserId: userId,
+              onReply: _setReplyTo,
+            ),
             const SizedBox(height: AppDimens.space16),
           ],
         ),
@@ -369,71 +284,6 @@ class _PostDetailCardState extends State<PostDetailCard> {
           _buildViewCountRow(colors),
         ],
       ),
-    );
-  }
-
-  // commentsVersion은 댓글 추가/수정/삭제 시에만 증가 — 좋아요 토글은
-  // CommentSection의 _LikeButton이 로컬 상태로 처리하므로 이 리빌드에 관여하지 않음
-  Widget _buildCommentArea(int? userId) {
-    return ListenableBuilder(
-      listenable: _notifier.commentsVersion,
-      builder: (_, _) => _notifier.commentsLoaded
-          ? _buildCommentSection(userId)
-          : _buildCommentPlaceholder(),
-    );
-  }
-
-  /// 아직 불러오지 못한 동안은 "첫 댓글을 달아보세요"를 띄우지 않는다.
-  Widget _buildCommentPlaceholder() {
-    final error = _notifier.commentsError;
-    if (error == null) return const SizedBox.shrink();
-    return ErrorState.network(error, onRetry: _notifier.fetchComments);
-  }
-
-  Widget _buildCommentSection(int? userId) {
-    return CommentSection(
-      rootComments: _notifier.rootComments,
-      repliesMap: _notifier.repliesMap,
-      currentUserId: userId,
-      onReport: (commentId) async {
-        if (!await ensureLoggedIn(context)) return;
-        if (!mounted) return;
-        unawaited(showReportSheet(
-          context,
-          titleKey: 'report_comment',
-          onSubmit: (reason, detail) => _reportService.submitCommentReport(
-            commentId,
-            reason,
-            detail: detail,
-          ),
-          duplicateErrorKey: 'report_comment_duplicate',
-        ));
-      },
-      onReply: _setReplyTo,
-      onToggleLike: (commentId) async {
-        if (!await ensureLoggedIn(context)) return false;
-        if (!mounted) return false;
-        // 로그인 성공 직후엔 userId가 null이었을 수 있으므로 최신값을 다시 읽는다.
-        return _notifier.toggleCommentLike(
-          commentId,
-          context.read<UserProvider>().currentUserId,
-        );
-      },
-      onDeleteComment: (commentId) => _notifier.deleteComment(commentId),
-      onEditComment: (commentId, currentContent) async {
-        final result = await _showEditCommentDialog(context, currentContent);
-        if (result != null && result.isNotEmpty) {
-          await _notifier.updateComment(commentId, result);
-        }
-      },
-      onAuthorTap: (authorId, nickname, profileImageUrl) =>
-          navigateToUserProfile(
-            context,
-            userId: authorId,
-            nickname: nickname,
-            profileImageUrl: profileImageUrl,
-            currentUserId: userId,
-          ),
     );
   }
 
@@ -486,7 +336,7 @@ class _PostDetailCardState extends State<PostDetailCard> {
     final colors = context.appColors;
     // 이 화면에서 로그인하면 본인 글·댓글 메뉴가 바로 나타나도록 구독한다
     final userId = context.select((UserProvider p) => p.currentUserId);
-    final bool isOwn = userId != null && userId == widget.postUserId;
+    final bool isOwn = userId != null && userId == _post.userId;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,

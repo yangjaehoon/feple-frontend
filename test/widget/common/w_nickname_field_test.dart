@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:feple/common/widget/w_nickname_field.dart';
@@ -191,6 +193,51 @@ void main() {
 
       expect(find.text('nickname_available'.tr()), findsNothing);
       expect(received, isNull);
+    });
+  });
+
+  group('NicknameField 확인 중 입력 변경', () {
+    late Completer<NicknameCheckResult> response;
+    late List<bool?> received;
+
+    Future<void> changeNicknameWhileChecking(WidgetTester tester) async {
+      response = Completer<NicknameCheckResult>();
+      received = [];
+      when(() => mockUserService.checkNicknameAvailability(any(),
+              excludeUserId: any(named: 'excludeUserId')))
+          .thenAnswer((_) => response.future);
+
+      await pumpCommonWidget(
+        tester,
+        NicknameField(onStateChanged: received.add),
+      );
+      await tester.enterText(find.byType(TextField), '닉네임');
+      await tester.tap(find.byType(LoadingButton));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '닉네임2');
+    }
+
+    testWidgets('이전 닉네임의 결과는 표시하지 않고 다시 확인할 수 있다', (tester) async {
+      await changeNicknameWhileChecking(tester);
+
+      response.complete(const NicknameCheckResult(available: true, code: 'OK'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('nickname_available'.tr()), findsNothing);
+      expect(received, isEmpty);
+      final button = tester.widget<LoadingButton>(find.byType(LoadingButton));
+      expect(button.isLoading, isFalse);
+      expect(button.onPressed, isNotNull);
+    });
+
+    testWidgets('이전 닉네임의 확인 실패도 표시하지 않는다', (tester) async {
+      await changeNicknameWhileChecking(tester);
+
+      response.completeError(Exception('network error'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('nickname_check_error'.tr()), findsNothing);
+      expect(received, isEmpty);
     });
   });
 

@@ -45,12 +45,12 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
       lastDate: now,
       helpText: 'age_gate_picker_help'.tr(),
     );
-    if (picked != null) {
-      setState(() {
-        _birthDate = picked;
-        _error = null;
-      });
-    }
+    // 선택기가 열린 사이 세션이 끝나면 이 화면이 먼저 사라질 수 있다.
+    if (picked == null || !mounted) return;
+    setState(() {
+      _birthDate = picked;
+      _error = null;
+    });
   }
 
   String _formatDate(DateTime d) =>

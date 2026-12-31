@@ -41,6 +41,10 @@ void main() {
       expect(translator.translate('invalid-email'), 'auth_err_invalid_email_format');
     });
 
+    test('network-request-failed는 network_error 키를 반환한다', () {
+      expect(translator.translate('network-request-failed'), 'auth_err_network_error');
+    });
+
     test('unknown은 network_error 키를 반환한다', () {
       expect(translator.translate('unknown'), 'auth_err_network_error');
     });

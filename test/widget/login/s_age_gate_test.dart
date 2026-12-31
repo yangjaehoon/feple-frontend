@@ -60,5 +60,27 @@ void main() {
       final year = DateTime.now().year - 20;
       expect(find.textContaining('$year'), findsOneWidget);
     });
+
+    testWidgets('선택기가 열린 사이 화면이 사라져도 오류가 나지 않는다', (tester) async {
+      final showGate = ValueNotifier(true);
+      addTearDown(showGate.dispose);
+      await pumpLoginScreen(
+        tester,
+        ValueListenableBuilder<bool>(
+          valueListenable: showGate,
+          builder: (_, visible, _) =>
+              visible ? AgeGateScreen(onVerified: () {}) : const SizedBox(),
+        ),
+      );
+      await tester.tap(find.text('age_gate_select_date'.tr()));
+      await tester.pumpAndSettle();
+
+      showGate.value = false;
+      await tester.pump();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }

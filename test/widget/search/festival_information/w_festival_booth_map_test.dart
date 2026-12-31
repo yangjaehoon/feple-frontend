@@ -7,11 +7,51 @@ import 'package:feple/screen/main/tab/search/festival_information/w_festival_boo
 import 'package:feple/service/festival_detail_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockFestivalDetailService extends Mock implements FestivalDetailService {}
+
+/// 위치 권한 상태를 정해 두고 요청 횟수를 세는 가짜 플랫폼
+class _FakeGeolocator extends GeolocatorPlatform with MockPlatformInterfaceMixin {
+  _FakeGeolocator(this.permission);
+
+  LocationPermission permission;
+  int requestCount = 0;
+  int positionCount = 0;
+
+  @override
+  Future<LocationPermission> checkPermission() async => permission;
+
+  @override
+  Future<LocationPermission> requestPermission() async {
+    requestCount++;
+    return permission;
+  }
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Future<Position> getCurrentPosition({LocationSettings? locationSettings}) async {
+    positionCount++;
+    return Position(
+      latitude: 37.5,
+      longitude: 127.0,
+      timestamp: DateTime(2026),
+      accuracy: 1,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+  }
+}
 
 BoothModel _booth({
   int id = 1,
@@ -119,6 +159,53 @@ void main() {
       await tester.pump();
 
       expect(find.byType(GoogleMap), findsOneWidget);
+    });
+  });
+
+  group('FestivalBoothMap 내 위치', () {
+    late GeolocatorPlatform original;
+    setUp(() => original = GeolocatorPlatform.instance);
+    tearDown(() => GeolocatorPlatform.instance = original);
+
+    // 회귀: 페스티벌 상세에 들어갈 때마다 위치 안내 시트가 떠, "나중에"를 눌러도
+    // 다른 페스티벌을 열면 다시 닫아야 했다
+    testWidgets('들어올 때는 권한을 묻지 않고 내 위치 버튼만 둔다', (tester) async {
+      final geo = _FakeGeolocator(LocationPermission.denied);
+      GeolocatorPlatform.instance = geo;
+      when(() => mockService.fetchBooths(1)).thenAnswer((_) async => []);
+
+      await pump(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(geo.requestCount, 0);
+      expect(find.byIcon(Icons.my_location_rounded), findsOneWidget);
+    });
+
+    testWidgets('내 위치 버튼을 누르면 그때 안내 시트를 띄운다', (tester) async {
+      GeolocatorPlatform.instance = _FakeGeolocator(LocationPermission.denied);
+      when(() => mockService.fetchBooths(1)).thenAnswer((_) async => []);
+
+      await pump(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.my_location_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('perm_loc_allow'.tr()), findsOneWidget);
+    });
+
+    testWidgets('이미 허용돼 있으면 묻지 않고 내 위치를 표시한다', (tester) async {
+      final geo = _FakeGeolocator(LocationPermission.whileInUse);
+      GeolocatorPlatform.instance = geo;
+      when(() => mockService.fetchBooths(1)).thenAnswer((_) async => []);
+
+      await pump(tester);
+      await tester.pumpAndSettle();
+
+      expect(geo.positionCount, 1);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byIcon(Icons.my_location_rounded), findsNothing);
+      expect(tester.widget<GoogleMap>(find.byType(GoogleMap)).myLocationEnabled, isTrue);
     });
   });
 

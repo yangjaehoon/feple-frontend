@@ -54,7 +54,10 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
   void initState() {
     super.initState();
     _fetchBooths();
-    _getUserLocation();
+    // 들어오자마자 권한을 묻지 않는다 — 이미 허용된 경우에만 조용히 내 위치를 표시하고,
+    // 묻는 것은 사용자가 지도의 "내 위치" 버튼을 눌렀을 때뿐이다(페스티벌을 열 때마다
+    // 안내 시트가 뜨던 문제).
+    _getUserLocation(interactive: false);
     // 설정 앱에서 위치 권한을 켜고 돌아온 경우 지도에 바로 반영하기 위해 재시도
     AppEvents.appResumed.addListener(_onAppResumed);
   }
@@ -105,8 +108,8 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
     }
   }
 
-  // [interactive]가 true일 때만(최초 진입) 권한 안내 바텀시트를 띄우고
-  // 시스템 권한 다이얼로그를 요청한다. false(앱 재개 시 자동 재확인)면
+  // [interactive]가 true일 때만("내 위치" 버튼) 권한 안내 바텀시트를 띄우고
+  // 시스템 권한 다이얼로그를 요청한다. false(화면 진입·앱 재개 시 자동 확인)면
   // 사용자 제스처 없이 현재 권한 상태만 조용히 확인한다.
   Future<void> _getUserLocation({bool interactive = true}) async {
     try {
@@ -145,6 +148,19 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
     } catch (e) {
       debugPrint('[BoothMap] 위치 정보 로드 실패: $e');
     }
+  }
+
+  // 권한을 아직 받지 않았을 때 지도 위에 두는 "내 위치" 버튼 — 허용 후에는 지도 자체의
+  // 내 위치 버튼이 나타난다
+  Future<void> _onMyLocationPressed() async {
+    await _getUserLocation();
+    // 안내 시트·시스템 권한 창을 기다리는 사이 화면을 떠났으면 지도 컨트롤러가 이미 해제됐다
+    if (!mounted) return;
+    final pos = _userPosition;
+    if (pos == null) return;
+    await _mapController?.animateCamera(
+      CameraUpdate.newLatLng(LatLng(pos.latitude, pos.longitude)),
+    );
   }
 
   Future<void> _buildMarkers() async {
@@ -310,24 +326,52 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
   Widget _buildMap() {
     return SizedBox(
       height: ResponsiveSize(context).w(340),
-      child: GoogleMap(
-        initialCameraPosition: CameraPosition(
-          target: _initialPosition,
-          zoom: 17,
-        ),
-        markers: _markers,
-        myLocationEnabled: _userPosition != null,
-        myLocationButtonEnabled: _userPosition != null,
-        onMapCreated: (c) => _mapController = c,
-        zoomControlsEnabled: false,
-        // SingleChildScrollView 안에 있어 EagerGestureRecognizer 없이는
-        // 지도 팬/줌 제스처가 부모 스크롤과 경쟁하다 묻힘 — 제거 금지
-        gestureRecognizers: {
-          Factory<OneSequenceGestureRecognizer>(
-            () => EagerGestureRecognizer(),
-          ),
-        },
+      child: Stack(
+        children: [
+          _buildGoogleMap(),
+          if (_userPosition == null && !_locationPermanentlyDenied)
+            Positioned(
+              right: AppDimens.space12,
+              bottom: AppDimens.space12,
+              child: _buildMyLocationButton(),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildMyLocationButton() {
+    final colors = context.appColors;
+    return Material(
+      color: colors.surface,
+      shape: const CircleBorder(),
+      elevation: 2,
+      child: IconButton(
+        onPressed: _onMyLocationPressed,
+        tooltip: 'perm_loc_title'.tr(),
+        icon: Icon(Icons.my_location_rounded, color: colors.activate),
+      ),
+    );
+  }
+
+  Widget _buildGoogleMap() {
+    return GoogleMap(
+      initialCameraPosition: CameraPosition(
+        target: _initialPosition,
+        zoom: 17,
+      ),
+      markers: _markers,
+      myLocationEnabled: _userPosition != null,
+      myLocationButtonEnabled: _userPosition != null,
+      onMapCreated: (c) => _mapController = c,
+      zoomControlsEnabled: false,
+      // SingleChildScrollView 안에 있어 EagerGestureRecognizer 없이는
+      // 지도 팬/줌 제스처가 부모 스크롤과 경쟁하다 묻힘 — 제거 금지
+      gestureRecognizers: {
+        Factory<OneSequenceGestureRecognizer>(
+          () => EagerGestureRecognizer(),
+        ),
+      },
     );
   }
 }

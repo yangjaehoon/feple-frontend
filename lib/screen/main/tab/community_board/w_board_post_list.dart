@@ -49,7 +49,6 @@ class _BoardPostListState extends State<BoardPostList>
   @override
   void initState() {
     super.initState();
-    _controller.addListener(onPostCursorControllerChanged);
     _scrollController.addListener(_onScroll);
     _controller.load();
   }
@@ -58,7 +57,6 @@ class _BoardPostListState extends State<BoardPostList>
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _controller.removeListener(onPostCursorControllerChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -77,13 +75,17 @@ class _BoardPostListState extends State<BoardPostList>
           SlideRoute(
             builder: (_) => WritePost(
               title: widget.writeScreenTitle,
-              onSubmit: widget.onSubmitPost,
+              onSubmit: _submitPost,
             ),
           ),
         );
-        if (mounted) unawaited(_controller.refresh());
       },
     );
+  }
+
+  Future<void> _submitPost(PostDraft draft) async {
+    await widget.onSubmitPost(draft);
+    if (mounted) unawaited(_controller.refresh());
   }
 
   Widget _buildBody(AbstractThemeColors colors) {
@@ -133,7 +135,7 @@ class _BoardPostListState extends State<BoardPostList>
             PostDetailCard.fromPost(boardName: widget.boardName, post: post),
       ),
     );
-    if (mounted) unawaited(_controller.refresh());
+    if (mounted) unawaited(syncPost(post.id));
   }
 
   Widget _buildPostItem(BuildContext context, List<Post> posts, int index) {

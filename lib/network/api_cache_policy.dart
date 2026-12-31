@@ -42,8 +42,8 @@ abstract final class ApiCachePolicy {
   // 유저 차단(/users/(\d+)/block)처럼 캐시된 게시글·댓글 목록도 함께
   // 무효화해야 하는 경우(차단 전 캐시가 TTL 동안 남아 차단한 유저의
   // 콘텐츠가 계속 보이는 것을 방지) 여러 패턴을 함께 반환한다.
-  // 게시글 좋아요/스크랩은 상세(/posts/{id})의 likeCount·scrapCount도 바뀌므로
-  // 상세 캐시까지 함께 무효화한다 (PostService.fetchCounts가 상세를 재조회).
+  // 게시글 좋아요/스크랩은 상세(/posts/{id})뿐 아니라 모든 목록 응답의
+  // likeCount·scrapCount도 바뀌므로 게시글 캐시를 모두 무효화한다.
   // 새 뮤테이션 엔드포인트 추가 시 이 표에 행만 추가하면 됨.
   static final _invalidationTable =
       <(RegExp pattern, List<String> Function(RegExpMatch) invalidations)>[
@@ -59,15 +59,15 @@ abstract final class ApiCachePolicy {
     (RegExp(r'/artists/(\d+)/photos'),
         (m) => ['/artists/${m.group(1)}/photos']),
     (RegExp(r'/song-requests'), (_) => ['/song-requests']),
-    (RegExp(r'/posts/(\d+)/like'), (m) =>
-        ['/posts/${m.group(1)}/liked', '/liked-posts', '/posts/${m.group(1)}']),
-    (RegExp(r'/posts/(\d+)/scrap'), (m) =>
-        ['/posts/${m.group(1)}/scraped', '/scrapped', '/posts/${m.group(1)}']),
+    (RegExp(r'/posts/(\d+)/like'), (_) => ['/posts', '/liked-posts']),
+    (RegExp(r'/posts/(\d+)/scrap'), (_) => ['/posts', '/scrapped']),
     (RegExp(r'/view'), (_) => const <String>[]), // 조회수 — 무효화 불필요
     (RegExp(r'/posts'), (_) => ['/posts']),
-    // 댓글 좋아요도 여기 걸린다 — 좋아요 여부가 담기는 목록(/comments/post/{postId})의
-    // 게시글 id를 요청 URL로는 알 수 없어 댓글 캐시를 모두 지운다
-    (RegExp(r'/comments'), (_) => ['/comments']),
+    // 좋아요 여부가 담기는 목록(/comments/post/{postId})의 게시글 id를 요청 URL로는
+    // 알 수 없어 댓글 캐시를 모두 지운다
+    (RegExp(r'/comments/(\d+)/(like|report)'), (_) => ['/comments']),
+    // 댓글 수는 게시글 목록·상세 응답에 담긴다
+    (RegExp(r'/comments'), (_) => ['/comments', '/posts', '/liked-posts']),
     (RegExp(r'/notifications'), (_) => ['/notifications']),
     (RegExp(r'/certifications'), (_) => ['/certifications']),
     // 업로드 URL 발급일 뿐 일기는 그대로 — 이어지는 업로드가 실패해도 목록은 남아야 한다

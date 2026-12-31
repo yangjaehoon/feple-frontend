@@ -6,7 +6,6 @@ import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_write_post_fab.dart';
 import 'package:feple/common/widget/w_write_post.dart';
 import 'package:feple/common/constant/board_types.dart';
-import 'package:feple/common/app_events.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/login_gate.dart';
 import 'package:feple/common/util/navigation_guard.dart';
@@ -24,6 +23,7 @@ import 'package:feple/screen/main/tab/community_board/w_post_skeleton_list.dart'
 import 'package:feple/screen/main/tab/my_page/user_profile_navigation.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/service/post_service.dart';
+import 'package:feple/model/post_changed_event.dart';
 import 'package:feple/model/post_model.dart';
 
 import 'package:feple/common/util/forced_refresh.dart';
@@ -90,10 +90,8 @@ class _CommunityPostState extends State<CommunityPost>
   @override
   void initState() {
     super.initState();
-    _controller.addListener(onPostCursorControllerChanged);
     _controller.load();
     _scrollController.addListener(_onScroll);
-    AppEvents.postChanged.addListener(_onPostChanged);
     _search.addListener(_onSearchChanged);
   }
 
@@ -101,28 +99,25 @@ class _CommunityPostState extends State<CommunityPost>
   void dispose() {
     _search.removeListener(_onSearchChanged);
     _search.dispose();
-    AppEvents.postChanged.removeListener(_onPostChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _searchController.dispose();
-    _controller.removeListener(onPostCursorControllerChanged);
     _controller.dispose();
     super.dispose();
   }
 
   void _onSearchChanged() => setState(() {});
 
-  void _onPostChanged() {
-    final event = AppEvents.postChanged.value;
-    // refreshAll(null) 또는 현재 목록에 있는 게시글이 변경된 경우만 재로드.
-    // load()가 아닌 refresh() 사용 — 이 화면을 보고 있지 않을 때도(IndexedStack
-    // 백그라운드 탭) 전역 이벤트로 호출될 수 있어, 스켈레톤 플래시·스크롤 위치
-    // 초기화 없이 조용히 최신화해야 함
-    if (event?.postId == null ||
-        _controller.posts.any((p) => p.id == event!.postId)) {
-      _controller.refresh(silent: true);
-    }
+  @override
+  void onPostChanged(PostChangedEvent event) {
+    super.onPostChanged(event);
+    unawaited(_search.refresh());
   }
+
+  // load()가 아닌 refresh() 사용 — 이 화면을 보고 있지 않을 때도(IndexedStack
+  // 백그라운드 탭) 호출될 수 있어, 스켈레톤 플래시 없이 조용히 최신화해야 함
+  @override
+  void onAllPostsChanged() => unawaited(_controller.refresh(silent: true));
 
   void _onScroll() {
     final pos = _scrollController.position;
@@ -134,22 +129,40 @@ class _CommunityPostState extends State<CommunityPost>
   }
 
   Future<void> _openPost(Post post) async {
-    await guardedNavigate(
-      () => Navigator.of(context, rootNavigator: true).push(
+    await guardedNavigate(() async {
+      await Navigator.of(context, rootNavigator: true).push(
         SlideRoute(
           builder: (_) =>
               PostDetailCard.fromPost(boardName: widget.boardName, post: post),
         ),
-      ),
-    );
-    // 여기서 _controller.refresh()를 부르지 말 것 — refresh()는 커서 없이 1페이지만
-    // 받아 _posts를 통째로 덮어쓰므로, 무한스크롤로 쌓아둔 페이지와 스크롤 위치가
-    // 날아간다. 좋아요·스크랩 수 동기화는 해당 항목만 patch하는 수단이 생긴 뒤에.
+      );
+      if (!mounted) return;
+      // 여기서 _controller.refresh()를 부르지 말 것 — 1페이지만 받아 통째로 덮어쓰므로
+      // 무한스크롤로 쌓아둔 페이지와 스크롤 위치가 날아간다.
+      unawaited(syncPost(post.id));
+      unawaited(_search.refresh());
+    });
+  }
+
+  /// 당겨서 새로고침 — 검색 화면이면 가려진 게시판이 아니라 검색을 다시 한다.
+  Future<void> _refreshVisible() async {
+    if (_search.error != null) return _search.retry();
+    if (!_search.isActive) return _controller.refresh();
+    final refreshed = await _search.refresh();
+    if (!refreshed && mounted) {
+      context.showErrorSnackbar('err_fetch_data'.tr());
+    }
   }
 
   Widget _buildList(AbstractThemeColors colors) {
     if (_search.isSearching && !_search.isActive) {
       return const PostSkeletonList();
+    }
+    final searchError = _search.error;
+    if (searchError != null) {
+      return RefreshableCenter(
+        child: ErrorState.network(searchError, onRetry: _search.retry),
+      );
     }
     if (_search.isActive) {
       return _buildSearchResults(colors);
@@ -407,7 +420,7 @@ class _CommunityPostState extends State<CommunityPost>
             Expanded(
               child: RefreshIndicator(
                 color: colors.activate,
-                onRefresh: () => withForcedRefresh(_controller.refresh),
+                onRefresh: () => withForcedRefresh(_refreshVisible),
                 child: _controller.isLoading
                     ? const PostSkeletonList()
                     : _buildList(colors),

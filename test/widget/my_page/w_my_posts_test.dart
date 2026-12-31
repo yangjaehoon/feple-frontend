@@ -1,7 +1,9 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/injection.dart';
+import 'package:feple/model/post_changed_event.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/screen/main/tab/my_page/w_my_posts.dart';
 import 'package:feple/service/user_activity_service.dart';
@@ -152,6 +154,26 @@ void main() {
 
       expect(find.text('복구된 글'), findsOneWidget);
     });
+  });
+
+  testWidgets('작성자를 차단해도 그 사람의 글 목록은 비지 않는다', (tester) async {
+    when(() => mockService.fetchPostsPage(
+          1,
+          cursor: any(named: 'cursor'),
+          size: any(named: 'size'),
+        )).thenAnswer((_) async => PostCursorPage(
+          content: [
+            Post(id: 1, title: '글', content: '내용', likeCount: 0, nickname: '작성자', userId: 1),
+          ],
+          hasNext: false,
+        ));
+    await pump(tester);
+    await tester.pumpAndSettle();
+
+    AppEvents.postChanged.value = PostChangedEvent.authorBlocked(1);
+    await tester.pump();
+
+    expect(find.text('글'), findsOneWidget);
   });
 
   group('MyPostsView 새로고침', () {

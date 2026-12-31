@@ -205,16 +205,19 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/festivals/1'), isNotNull); // 유지
     });
 
-    test('게시글 좋아요 → liked, liked-posts, 상세 캐시 삭제', () async {
+    test('게시글 좋아요 → liked, liked-posts, 상세, 목록 캐시 삭제', () async {
       await ApiCacheStore.put('http://api/posts/3/liked', false);
       await ApiCacheStore.put('http://api/users/1/liked-posts', []);
       await ApiCacheStore.put('http://api/posts/3', {'title': '글'});
+      await ApiCacheStore.put('http://api/posts/artist/7?size=20', []);
 
       await ApiCacheStore.invalidateFor('http://api/posts/3/like');
 
       expect(ApiCacheStore.getSync('http://api/posts/3/liked'), isNull);
       expect(ApiCacheStore.getSync('http://api/users/1/liked-posts'), isNull);
       expect(ApiCacheStore.getSync('http://api/posts/3'), isNull);
+      // 목록에도 좋아요 수가 담긴다
+      expect(ApiCacheStore.getSync('http://api/posts/artist/7?size=20'), isNull);
     });
 
     test('게시글 삭제/수정 → posts 패턴 캐시 삭제', () async {
@@ -239,12 +242,24 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/festivals/1'), isNotNull); // 유지
     });
 
+    test('댓글 작성 → 댓글 수가 담긴 게시글 목록 캐시도 삭제', () async {
+      await ApiCacheStore.put('http://api/posts/free', []);
+      await ApiCacheStore.put('http://api/users/1/liked-posts', []);
+
+      await ApiCacheStore.invalidateFor('http://api/comments');
+
+      expect(ApiCacheStore.getSync('http://api/posts/free'), isNull);
+      expect(ApiCacheStore.getSync('http://api/users/1/liked-posts'), isNull);
+    });
+
     test('댓글 좋아요 → 좋아요 여부가 담긴 댓글 목록 캐시 삭제', () async {
       await ApiCacheStore.put('http://api/comments/post/10', []);
+      await ApiCacheStore.put('http://api/posts/free', []); // 댓글 수는 그대로
 
       await ApiCacheStore.invalidateFor('http://api/comments/5/like');
 
       expect(ApiCacheStore.getSync('http://api/comments/post/10'), isNull);
+      expect(ApiCacheStore.getSync('http://api/posts/free'), isNotNull);
     });
 
     test('알림 읽음 처리 → notifications 캐시 삭제', () async {
@@ -394,16 +409,16 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/posts/free'), isNotNull);
     });
 
-    test('상세 무효화는 세그먼트 경계 기준 — /posts/3이 /posts/30을 건드리지 않음', () async {
-      await ApiCacheStore.put('http://api/posts/3', {'likeCount': 1});
-      await ApiCacheStore.put('http://api/posts/30', {'likeCount': 9});
-      await ApiCacheStore.put('http://api/posts/3/liked', true);
+    test('무효화는 세그먼트 경계 기준 — /users/3이 /users/30을 건드리지 않음', () async {
+      await ApiCacheStore.put('http://api/users/3', {'nickname': '가'});
+      await ApiCacheStore.put('http://api/users/30', {'nickname': '나'});
+      await ApiCacheStore.put('http://api/users/3/following', []);
 
-      await ApiCacheStore.invalidateFor('http://api/posts/3/like');
+      await ApiCacheStore.invalidateFor('http://api/users/3/block');
 
-      expect(ApiCacheStore.getSync('http://api/posts/3'), isNull);
-      expect(ApiCacheStore.getSync('http://api/posts/3/liked'), isNull);
-      expect(ApiCacheStore.getSync('http://api/posts/30'), isNotNull); // 유지
+      expect(ApiCacheStore.getSync('http://api/users/3'), isNull);
+      expect(ApiCacheStore.getSync('http://api/users/3/following'), isNull);
+      expect(ApiCacheStore.getSync('http://api/users/30'), isNotNull); // 유지
     });
   });
 
@@ -417,11 +432,11 @@ void main() {
 
       await ApiCacheStore.put('http://api/posts/3', {'likeCount': 0},
           requestedAt: requestedAt);
-      await ApiCacheStore.put('http://api/posts/30', {'likeCount': 5},
+      await ApiCacheStore.put('http://api/festivals/1', {'title': '페스'},
           requestedAt: requestedAt); // 무관
 
       expect(ApiCacheStore.getSync('http://api/posts/3'), isNull);
-      expect(ApiCacheStore.getSync('http://api/posts/30'), isNotNull);
+      expect(ApiCacheStore.getSync('http://api/festivals/1'), isNotNull);
     });
 
     test('무효화 뒤에 출발한 조회의 응답은 저장한다', () async {

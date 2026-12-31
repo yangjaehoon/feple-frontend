@@ -1,6 +1,7 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/post_cursor_controller.dart';
+import 'package:feple/common/util/post_cursor_controller_listener.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
@@ -26,7 +27,8 @@ class MyPostsView extends StatefulWidget {
   State<MyPostsView> createState() => _MyPostsViewState();
 }
 
-class _MyPostsViewState extends State<MyPostsView> {
+class _MyPostsViewState extends State<MyPostsView>
+    with PostCursorControllerListener {
   final _service = sl<UserActivityService>();
   final _scrollController = ScrollController();
   late final _controller = PostCursorController(
@@ -35,9 +37,16 @@ class _MyPostsViewState extends State<MyPostsView> {
   );
 
   @override
+  PostCursorController get postCursorController => _controller;
+
+  // 한 사람의 글만 모은 목록이고 서버도 여기서는 차단한 사용자를 거르지 않는다 —
+  // 빼면 목록이 비었다가 다시 채워진다
+  @override
+  void onAuthorBlockChanged(int authorId, {required bool isBlocked}) {}
+
+  @override
   void initState() {
     super.initState();
-    _controller.addListener(_onControllerChanged);
     _scrollController.addListener(_onScroll);
     _controller.load();
   }
@@ -46,18 +55,8 @@ class _MyPostsViewState extends State<MyPostsView> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     super.dispose();
-  }
-
-  void _onControllerChanged() {
-    setState(() {});
-    final refreshError = _controller.refreshError;
-    if (refreshError != null) {
-      _controller.clearRefreshError();
-      context.showErrorSnackbar(refreshError);
-    }
   }
 
   void _onScroll() => _controller.onScroll(_scrollController);
@@ -184,6 +183,6 @@ class _MyPostsViewState extends State<MyPostsView> {
         ),
       ),
     );
-    if (mounted) unawaited(_controller.refresh());
+    if (mounted) unawaited(syncPost(post.id));
   }
 }

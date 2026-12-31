@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/common/util/block_action_helper.dart';
@@ -84,6 +85,7 @@ void main() {
 
       verify(() => mockBlockService.blockUser(1)).called(1);
       expect(result, isTrue);
+      expect(AppEvents.postChanged.value?.authorId, 1);
       expect(find.text('block_success'.tr(args: ['유저'])), findsOneWidget);
     });
 
@@ -112,6 +114,7 @@ void main() {
 
       verify(() => mockBlockService.unblockUser(1)).called(1);
       expect(result, isTrue);
+      expect(AppEvents.postChanged.value?.isBlocked, isFalse);
     });
   });
 

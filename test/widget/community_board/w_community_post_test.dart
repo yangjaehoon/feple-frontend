@@ -1,9 +1,11 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/constant/board_types.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/login/s_login.dart';
+import 'package:feple/model/post_changed_event.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/community_board/w_community_post.dart';
@@ -272,6 +274,90 @@ void main() {
             size: any(named: 'size'),
             sort: any(named: 'sort'),
           )).called(1);
+    });
+  });
+
+  group('CommunityPost 글 변경 반영', () {
+    late List<Post> serverPosts;
+
+    setUp(() {
+      serverPosts = [
+        _post(title: '글1'),
+        _post(id: 2, title: '글2', userId: 6),
+        _post(id: 3, title: '익명글', userId: null),
+      ];
+      when(() => mockPostService.fetchPostsPage(
+            BoardTypes.free,
+            cursor: any(named: 'cursor'),
+            size: any(named: 'size'),
+            sort: any(named: 'sort'),
+          )).thenAnswer((_) async =>
+              PostCursorPage(content: serverPosts, hasNext: false));
+    });
+
+    void verifyListFetchedOnce() => verify(() => mockPostService.fetchPostsPage(
+          BoardTypes.free,
+          cursor: any(named: 'cursor'),
+          size: any(named: 'size'),
+          sort: any(named: 'sort'),
+        )).called(1);
+
+    testWidgets('글이 바뀌면 목록을 다시 받지 않고 그 글만 바꾼다', (tester) async {
+      when(() => mockPostService.fetchLatestPost(1))
+          .thenAnswer((_) async => _post(title: '수정된 글1'));
+      await _pump(tester, boardType: BoardTypes.free, boardName: '자유 게시판');
+      await tester.pumpAndSettle();
+
+      AppEvents.postChanged.value = PostChangedEvent.specific(1);
+      await tester.pumpAndSettle();
+
+      expect(find.text('수정된 글1'), findsOneWidget);
+      expect(find.text('글2'), findsOneWidget);
+      verifyListFetchedOnce();
+    });
+
+    testWidgets('차단·차단 해제·삭제를 목록에 반영한다', (tester) async {
+      await _pump(tester, boardType: BoardTypes.free, boardName: '자유 게시판');
+      await tester.pumpAndSettle();
+
+      // 익명글도 차단한 사용자의 글 — 앱은 알 수 없고 서버가 걸러 준다
+      final allPosts = serverPosts;
+      serverPosts = [allPosts.first];
+      AppEvents.postChanged.value = PostChangedEvent.authorBlocked(6);
+      await tester.pumpAndSettle();
+      expect(find.text('글1'), findsOneWidget);
+      expect(find.text('글2'), findsNothing);
+      expect(find.text('익명글'), findsNothing);
+
+      serverPosts = allPosts;
+      AppEvents.postChanged.value = PostChangedEvent.authorUnblocked(6);
+      await tester.pumpAndSettle();
+      expect(find.text('글2'), findsOneWidget);
+
+      serverPosts = allPosts.sublist(1);
+      AppEvents.postChanged.value = PostChangedEvent.deleted(1);
+      await tester.pumpAndSettle();
+      expect(find.text('글1'), findsNothing);
+    });
+
+    testWidgets('검색에 실패하면 목록 대신 에러를 보여준다', (tester) async {
+      when(() => mockPostService.searchInBoard('맛집', BoardTypes.free))
+          .thenAnswer((_) async => throw Exception('실패'));
+      await _pump(tester, boardType: BoardTypes.free, boardName: '자유 게시판');
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '맛집');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+      expect(find.text('글1'), findsNothing);
+
+      when(() => mockPostService.searchInBoard('맛집', BoardTypes.free))
+          .thenAnswer((_) async => [_post(title: '맛집 추천')]);
+      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pumpAndSettle();
+      expect(_richText('맛집 추천'), findsOneWidget);
     });
   });
 }

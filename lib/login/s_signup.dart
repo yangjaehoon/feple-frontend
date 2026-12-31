@@ -12,6 +12,7 @@ import 'package:feple/common/widget/w_support_link_row.dart';
 import 'package:feple/common/widget/w_app_text_field.dart';
 import 'package:feple/common/widget/w_auth_header_text.dart';
 import 'package:feple/common/widget/w_nickname_field.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/login/s_verify_email.dart';
 import 'package:feple/login/w_auth_back_app_bar.dart';
 import 'package:feple/login/w_auth_link_button.dart';
@@ -152,7 +153,7 @@ class _SignupScreenState extends State<SignupScreen> {
       _clearErrors();
     });
     try {
-      await AuthService.instance.registerWithEmail(email, password, nickname);
+      await sl<AuthService>().registerWithEmail(email, password, nickname);
       if (!mounted) return;
       await _openVerifyEmailForNewAccount(email);
     } on FirebaseAuthException catch (e) {
@@ -161,7 +162,7 @@ class _SignupScreenState extends State<SignupScreen> {
       // 세션이 살아 있으므로, 막다른 "이미 사용 중인 이메일" 대신 인증 화면으로
       // 돌려보낸다(그 화면에 재발송·이어하기 수단이 있다).
       if (e.code == 'email-already-in-use' &&
-          AuthService.instance.isUnverifiedSessionFor(email)) {
+          sl<AuthService>().isUnverifiedSessionFor(email)) {
         await _resumeUnverifiedSignup(email, nickname);
         return;
       }
@@ -187,7 +188,7 @@ class _SignupScreenState extends State<SignupScreen> {
   /// Firebase 가입 오류를 해당 필드(이메일·비밀번호) 또는 폼 공통 문구로 표시한다.
   void _showFirebaseError(FirebaseAuthException error) {
     if (!mounted) return;
-    final msg = AuthService.instance.firebaseErrorKey(error.code).tr();
+    final msg = sl<AuthService>().firebaseErrorKey(error.code).tr();
     setState(() {
       _clearErrors();
       switch (error.code) {
@@ -229,7 +230,7 @@ class _SignupScreenState extends State<SignupScreen> {
   Future<void> _resumeUnverifiedSignup(String email, String nickname) async {
     var verificationEmailSent = true;
     try {
-      await AuthService.instance.resumeUnverifiedSignup(nickname);
+      await sl<AuthService>().resumeUnverifiedSignup(nickname);
     } catch (e) {
       debugPrint('[Signup] 미인증 계정 인증메일 재발송 실패: $e');
       verificationEmailSent = false;

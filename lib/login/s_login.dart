@@ -9,6 +9,7 @@ import 'package:feple/common/widget/w_support_link_row.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/widget/w_app_text_field.dart';
 import 'package:feple/common/widget/w_auth_header_text.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/login/s_signup.dart';
 import 'package:feple/login/w_auth_link_button.dart';
 import 'package:feple/login/w_form_error_text.dart';
@@ -352,7 +353,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
     TextInput.finishAutofillContext();
     await userProvider.setUser(user);
     // 생년월일 확인 전이면 서버가 토큰 등록을 거부하므로, 등록은 확인을 마친 뒤로 미룬다.
-    unawaited(FcmService.instance
+    unawaited(sl<FcmService>()
         .initWithRationale(registerToken: !user.ageVerificationRequired));
     _popToLoginCaller();
   }
@@ -382,7 +383,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
 
     await _runLogin(
       method: _LoginMethod.email,
-      login: () => AuthService.instance.loginWithEmail(email, password),
+      login: () => sl<AuthService>().loginWithEmail(email, password),
       handleError: (e) => _handleEmailLoginError(email, e),
     );
   }
@@ -412,7 +413,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
 
   void _showFirebaseError(FirebaseAuthException error) {
     if (!mounted) return;
-    final msg = AuthService.instance.firebaseErrorKey(error.code).tr();
+    final msg = sl<AuthService>().firebaseErrorKey(error.code).tr();
     setState(() {
       if (error.code == 'invalid-email') {
         _emailError = msg;
@@ -485,7 +486,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   /// 서버 교환만 거부됐을 뿐 Firebase·Google·카카오 SDK 세션은 살아 있으므로
   /// 함께 정리한다(남겨두면 다음 시도가 캐시된 계정을 조용히 재사용한다).
   void _showBannedMessage() {
-    unawaited(AuthService.instance.signOut());
+    unawaited(sl<AuthService>().signOut());
     if (mounted) setState(() => _authError = 'account_banned_message'.tr());
   }
 
@@ -542,7 +543,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
 
   Future<void> signInWithApple() => _runSocialLogin(
     method: _LoginMethod.apple,
-    login: AuthService.instance.loginWithApple,
+    login: sl<AuthService>().loginWithApple,
     isCanceled: (e) =>
         e is SignInWithAppleAuthorizationException &&
         e.code == AuthorizationErrorCode.canceled,
@@ -550,7 +551,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
 
   Future<void> signInWithGoogle() => _runSocialLogin(
     method: _LoginMethod.google,
-    login: AuthService.instance.loginWithGoogle,
+    login: sl<AuthService>().loginWithGoogle,
     isCanceled: (e) =>
         e is GoogleSignInException &&
         e.code == GoogleSignInExceptionCode.canceled,
@@ -562,7 +563,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   /// 띄우지 않는다.
   Future<void> signInWithKakao() => _runSocialLogin(
     method: _LoginMethod.kakao,
-    login: AuthService.instance.loginWithKakao,
+    login: sl<AuthService>().loginWithKakao,
     isCanceled: (e) =>
         (e is PlatformException && e.code == 'CANCELED') ||
         (e is KakaoAuthException && e.error == AuthErrorCause.accessDenied),

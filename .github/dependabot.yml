@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    # Firebase 패키지는 저마다 iOS SDK 버전을 정확히 고정한다. 하나씩 올리면 버전이 어긋나
+    # iOS 빌드가 깨지므로(CI는 iOS를 빌드하지 않아 잡지 못한다) 한 PR로 함께 올린다.
+    groups:
+      firebase:
+        patterns:
+          - "firebase_*"
 
   - package-ecosystem: "github-actions"
     directory: "/"

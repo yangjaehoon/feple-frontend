@@ -89,6 +89,6 @@ fvm flutter build appbundle --release  # Play Store 제출용 AAB 빌드
 - `ServiceName()` 직접 생성자 절대 금지 — 싱글톤 보장이 깨지고 테스트 교체 불가
 
 ### 네트워크/인증 구조
-`DioClient.dio` — JWT 자동 첨부 + 401 시 토큰 갱신 인터셉터 내장.
+`DioClient.dio` — JWT 자동 첨부 + 401 시 토큰 갱신 인터셉터 내장. 갱신 중복 방지·429 대기·세션 정리는 `TokenRefresher`(`lib/network/token_refresher.dart`)가 맡는다.
 세션 만료 시 `DioClient.onSessionExpired` 콜백 호출 → 로그인 화면 이동.
 토큰은 `TokenStore` (flutter_secure_storage)에 저장.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -15,6 +16,8 @@ import 'wait_until.dart';
 void main() {
   final server = MockWebServer();
   final secureStore = <String, String>{};
+  // 이 키를 읽거나 쓰면 보안 저장소가 일시적으로 실패한 것처럼 예외를 던진다
+  String? failingKey;
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -24,6 +27,9 @@ void main() {
       (call) async {
         final args =
             (call.arguments as Map?)?.cast<String, dynamic>() ?? const {};
+        if (failingKey != null && args['key'] == failingKey) {
+          throw PlatformException(code: 'storage-unavailable');
+        }
         switch (call.method) {
           case 'read':
             return secureStore[args['key'] as String];
@@ -52,6 +58,7 @@ void main() {
   });
 
   setUp(() {
+    failingKey = null;
     ApiCacheStore.clearForTesting();
     DioClient.resetForTesting();
     DioClient.onSessionExpired = null;
@@ -230,7 +237,7 @@ void main() {
   });
 
   test('429 대기 시간이 지나면 다시 갱신한다', () async {
-    DioClient.refreshRateLimitCooldown = Duration.zero;
+    DioClient.resetForTesting(refreshCooldown: Duration.zero);
     server.enqueue(httpCode: 401);
     server.enqueue(httpCode: 429); // /auth/refresh
     await expectLater(
@@ -336,4 +343,98 @@ void main() {
     expect(secureStore, isEmpty);
     expect(sessionExpiredCalls, 0);
   });
+
+  test('보안 저장소를 잠시 못 읽으면 세션을 유지하고 원래 401을 전파한다', () async {
+    var sessionExpiredCalls = 0;
+    DioClient.onSessionExpired = () async => sessionExpiredCalls++;
+    server.enqueue(httpCode: 401);
+    failingKey = 'refreshToken';
+
+    await expectLater(
+      DioClient.dio.get('/protected-q'),
+      throwsA(isA<DioException>().having(
+        (e) => e.response?.statusCode,
+        'statusCode',
+        401,
+      )),
+    );
+
+    expect(sessionExpiredCalls, 0);
+    expect(secureStore['refreshToken'], 'valid-refresh');
+  });
+
+  test('다른 계정으로 로그인한 뒤 도착한 이전 계정의 401은 재시도하지 않는다', () async {
+    secureStore['accessToken'] = _jwt(sub: 2);
+    server.enqueue(httpCode: 401);
+    final before = server.requestCount;
+
+    await expectLater(
+      DioClient.dio.post(
+        '/posts/3/like',
+        options: Options(headers: {'Authorization': 'Bearer ${_jwt(sub: 1)}'}),
+      ),
+      throwsA(isA<DioException>().having(
+        (e) => e.response?.statusCode,
+        'statusCode',
+        401,
+      )),
+    );
+
+    expect(server.requestCount - before, 1); // 새 계정으로 다시 보내지 않음
+  });
+
+  test('토큰 갱신이 거부돼도 그 사이 새로 로그인했으면 새 세션을 끊지 않는다', () async {
+    final before = server.requestCount;
+    var sessionExpiredCalls = 0;
+    DioClient.onSessionExpired = () async => sessionExpiredCalls++;
+    server.enqueue(httpCode: 401);
+    server.enqueue(httpCode: 400, delay: const Duration(milliseconds: 200));
+
+    final pending = expectLater(
+      DioClient.dio.get('/protected-r'),
+      throwsA(isA<DioException>()),
+    );
+    await waitUntil(() => server.requestCount - before == 2); // 갱신 요청 도착
+    secureStore
+      ..['accessToken'] = 'relogin-access'
+      ..['refreshToken'] = 'relogin-refresh';
+    await pending;
+
+    expect(sessionExpiredCalls, 0);
+    expect(secureStore['refreshToken'], 'relogin-refresh');
+  });
+
+  test('동시에 401을 받은 요청들은 갱신을 한 번만 하고 함께 재시도한다', () async {
+    var refreshCalls = 0;
+    server.dispatcher = (request) async {
+      final response = MockResponse()
+        ..httpCode = 200
+        ..headers = jsonHeaders();
+      if (request.uri.path == '/auth/refresh') {
+        refreshCalls++;
+        return response
+          ..body = '{"accessToken":"new-access","refreshToken":"new-refresh"}'
+          ..delay = const Duration(milliseconds: 100);
+      }
+      final authorized =
+          request.headers.value('authorization') == 'Bearer new-access';
+      return response
+        ..httpCode = authorized ? 200 : 401
+        ..body = '{"ok":$authorized}';
+    };
+    addTearDown(() => server.dispatcher = null);
+
+    final responses = await Future.wait([
+      for (final id in [1, 2, 3]) DioClient.dio.get('/protected-s/$id'),
+    ]);
+
+    expect(responses.map((r) => r.data['ok']), everyElement(true));
+    expect(refreshCalls, 1);
+  });
+}
+
+/// 서명은 검증하지 않으므로 페이로드만 있는 JWT.
+String _jwt({required int sub}) {
+  final payload = base64Url.encode(utf8.encode(jsonEncode({'sub': '$sub'})));
+  return 'header.$payload.signature';
 }

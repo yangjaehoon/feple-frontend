@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:feple/common/exception/auth_exchange_exception.dart';
 import 'package:feple/common/exception/email_not_verified_exception.dart';
 import 'package:feple/model/user_model.dart' as app;
@@ -10,6 +12,12 @@ import 'package:mocktail/mocktail.dart';
 import '../support/fake_firebase_auth.dart';
 
 class MockAuthTokenExchanger extends Mock implements AuthTokenExchanger {}
+
+/// 응답이 오지 않는 네트워크에서의 reload.
+class _HangingReloadUser extends FakeUserPlatform {
+  @override
+  Future<void> reload() => Completer<void>().future;
+}
 
 void main() {
   late FakeFirebaseAuthPlatform fakeAuth;
@@ -203,6 +211,20 @@ void main() {
       final result = await provider.completeVerifiedLogin();
 
       expect(result, isNull);
+    });
+
+    testWidgets('reload 응답이 없으면 시간 초과로 끝내고 토큰을 교환하지 않는다', (tester) async {
+      fakeAuth.currentUser = _HangingReloadUser();
+
+      Object? error;
+      unawaited(provider
+          .completeVerifiedLogin()
+          .then<void>((_) {}, onError: (Object e) => error = e));
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+
+      expect(error, isA<TimeoutException>());
+      verifyNever(() => mockExchanger.exchangeFirebaseToken(any()));
     });
   });
 

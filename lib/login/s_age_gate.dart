@@ -5,6 +5,7 @@ import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_auth_header_text.dart';
 import 'package:feple/common/widget/w_icon_circle.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
+import 'package:feple/common/widget/w_support_link_row.dart';
 import 'package:feple/login/w_centered_error_text.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/service/auth_service.dart';
@@ -28,6 +29,10 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
   DateTime? _birthDate;
   bool _loading = false;
   bool _restricted = false;
+
+  /// 막힌 계정의 회원 번호. 생년월일을 잘못 입력해 문의할 때 운영자가 계정을 찾는 데 쓴다 —
+  /// 막힌 계정은 닉네임·이메일이 지워져 번호 말고는 찾을 방법이 없다.
+  int? _restrictedUserId;
   String? _error;
 
   Future<void> _pickDate() async {
@@ -72,7 +77,12 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
       await AuthService.instance.submitBirthDate(birthDate);
       if (mounted) widget.onVerified();
     } on AgeRestrictedException {
-      if (mounted) setState(() => _restricted = true);
+      if (mounted) {
+        setState(() {
+          _restricted = true;
+          _restrictedUserId = context.read<UserProvider>().currentUserId;
+        });
+      }
     } catch (e) {
       debugPrint('[AgeGate] submit failed: $e');
       if (mounted) setState(() => _error = 'age_gate_error'.tr());
@@ -98,7 +108,10 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
               child: _restricted
-                  ? _RestrictedView(onConfirm: _exitAfterRestriction)
+                  ? _RestrictedView(
+                      userId: _restrictedUserId,
+                      onConfirm: _exitAfterRestriction,
+                    )
                   : _buildForm(colors),
             ),
           ),
@@ -175,9 +188,10 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
 }
 
 class _RestrictedView extends StatelessWidget {
+  final int? userId;
   final Future<void> Function() onConfirm;
 
-  const _RestrictedView({required this.onConfirm});
+  const _RestrictedView({required this.userId, required this.onConfirm});
 
   @override
   Widget build(BuildContext context) {
@@ -195,12 +209,21 @@ class _RestrictedView extends StatelessWidget {
           textAlign: TextAlign.center,
           height: 1.6,
         ),
+        if (userId != null) ...[
+          SizedBox(height: rs.h(12)),
+          AuthSubtitleText(
+            'age_gate_inquiry_number'.tr(args: ['$userId']),
+            textAlign: TextAlign.center,
+          ),
+        ],
         SizedBox(height: rs.h(28)),
         LoadingButton(
           label: 'confirm'.tr(),
           onPressed: onConfirm,
           backgroundColor: colors.activate,
         ),
+        SizedBox(height: rs.h(12)),
+        const SupportLinkRow(promptKey: 'age_gate_wrong_date'),
       ],
     );
   }

@@ -19,7 +19,7 @@ class DateTabBar extends StatelessWidget {
     required this.selectedDate,
     required this.onDateSelected,
     this.allLabel,
-    this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 0),
+    this.padding = const EdgeInsets.fromLTRB(16, 4, 16, 10),
     this.labelBuilder,
   });
 
@@ -78,7 +78,7 @@ class _DateChip extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: AppDimens.animXFast,
-        margin: const EdgeInsets.only(right: 8, bottom: 10),
+        margin: const EdgeInsets.only(right: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
         decoration: BoxDecoration(
           color: selected ? colors.activate : colors.backgroundMain,

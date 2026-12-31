@@ -16,9 +16,9 @@ import 'package:feple/service/festival_detail_service.dart';
 import 'package:flutter/foundation.dart' show Factory;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'booth_marker_factory.dart';
+import 'user_location_notifier.dart';
 
 class FestivalBoothMap extends StatefulWidget {
   final int festivalId;
@@ -48,9 +48,8 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
   Object? _error;
   bool _hasLoaded = false;
   GoogleMapController? _mapController;
-  Position? _userPosition;
   Set<Marker> _markers = {};
-  bool _locationPermanentlyDenied = false;
+  final _location = UserLocationNotifier();
 
   @override
   void initState() {
@@ -59,16 +58,19 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
     // 들어오자마자 권한을 묻지 않는다 — 이미 허용된 경우에만 조용히 내 위치를 표시하고,
     // 묻는 것은 사용자가 지도의 "내 위치" 버튼을 눌렀을 때뿐이다(페스티벌을 열 때마다
     // 안내 시트가 뜨던 문제).
-    _getUserLocation(interactive: false);
+    _location.addListener(_onLocationChanged);
+    unawaited(_location.loadIfGranted());
     // 설정 앱에서 위치 권한을 켜고 돌아온 경우 지도에 바로 반영하기 위해 재시도
     AppEvents.appResumed.addListener(_onAppResumed);
   }
 
-  // 설정 앱에서 돌아온 직후라 사용자 제스처 없이 실행됨 — 권한 안내
-  // 바텀시트(showLocation)를 다시 띄우면 안 되므로 interactive: false로 조용히
-  // 상태만 재확인한다.
+  void _onLocationChanged() {
+    if (mounted) setState(() {});
+  }
+
+  // 설정 앱에서 돌아온 직후라 사용자 제스처 없이 실행된다 — 묻지 않고 상태만 다시 확인한다.
   void _onAppResumed() {
-    if (_locationPermanentlyDenied) _getUserLocation(interactive: false);
+    if (_location.permanentlyDenied) unawaited(_location.loadIfGranted());
   }
 
   // GoogleMap의 initialCameraPosition은 지도가 최초 생성될 때만 반영되고 이후
@@ -119,63 +121,17 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
     }
   }
 
-  // [interactive]가 true일 때만("내 위치" 버튼) 권한 안내 바텀시트를 띄우고
-  // 시스템 권한 다이얼로그를 요청한다. false(화면 진입·앱 재개 시 자동 확인)면
-  // 사용자 제스처 없이 현재 권한 상태만 조용히 확인한다.
-  Future<void> _getUserLocation({bool interactive = true}) async {
-    try {
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.deniedForever) {
-        if (mounted) setState(() => _locationPermanentlyDenied = true);
-        return;
-      }
-
-      if (permission == LocationPermission.denied) {
-        if (!interactive) return;
-        if (!mounted) return;
-        final proceed = await PermissionRationale.showLocation(context);
-        if (!proceed) return;
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.deniedForever) {
-          if (mounted) setState(() => _locationPermanentlyDenied = true);
-          return;
-        }
-        if (permission == LocationPermission.denied) {
-          return;
-        }
-      }
-
-      // 권한 자체는 정상이니 배너(권한 문제 안내)는 내린다 — 기기 위치
-      // 서비스가 꺼져 있어도 그건 별개 상태라 이 배너로 안내할 대상이 아니다.
-      if (mounted) setState(() => _locationPermanentlyDenied = false);
-
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        if (interactive) _notifyLocationProblem('booth_map_location_service_off');
-        return;
-      }
-
-      final pos = await Geolocator.getCurrentPosition(
-          locationSettings:
-              const LocationSettings(accuracy: LocationAccuracy.high));
-      if (mounted) setState(() => _userPosition = pos);
-    } catch (e) {
-      debugPrint('[BoothMap] 위치 정보 로드 실패: $e');
-      if (interactive) _notifyLocationProblem('booth_map_location_unavailable');
-    }
-  }
-
-  void _notifyLocationProblem(String messageKey) {
-    if (mounted) context.showErrorSnackbar(messageKey.tr());
-  }
-
   // 권한을 아직 받지 않았을 때 지도 위에 두는 "내 위치" 버튼 — 허용 후에는 지도 자체의
   // 내 위치 버튼이 나타난다
   Future<void> _onMyLocationPressed() async {
-    await _getUserLocation();
+    final problemKey = await _location.request(
+      showRationale: () async =>
+          mounted && await PermissionRationale.showLocation(context),
+    );
     // 안내 시트·시스템 권한 창을 기다리는 사이 화면을 떠났으면 지도 컨트롤러가 이미 해제됐다
     if (!mounted) return;
-    final pos = _userPosition;
+    if (problemKey != null) context.showErrorSnackbar(problemKey.tr());
+    final pos = _location.position;
     if (pos == null) return;
     await _mapController?.animateCamera(
       CameraUpdate.newLatLng(LatLng(pos.latitude, pos.longitude)),
@@ -224,6 +180,7 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
   @override
   void dispose() {
     AppEvents.appResumed.removeListener(_onAppResumed);
+    _location.dispose();
     _mapController?.dispose();
     super.dispose();
   }
@@ -303,7 +260,7 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
     // 부스가 없어도 페스티벌 위치를 중심으로 지도는 보여준다 (마커만 없음)
     return Column(
       children: [
-        if (_locationPermanentlyDenied) _buildLocationDeniedBanner(),
+        if (_location.permanentlyDenied) _buildLocationDeniedBanner(),
         _buildMap(),
       ],
     );
@@ -353,7 +310,7 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
       child: Stack(
         children: [
           _buildGoogleMap(),
-          if (_userPosition == null && !_locationPermanentlyDenied)
+          if (_location.position == null && !_location.permanentlyDenied)
             Positioned(
               right: AppDimens.space12,
               bottom: AppDimens.space12,
@@ -385,8 +342,8 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
         zoom: 17,
       ),
       markers: _markers,
-      myLocationEnabled: _userPosition != null,
-      myLocationButtonEnabled: _userPosition != null,
+      myLocationEnabled: _location.position != null,
+      myLocationButtonEnabled: _location.position != null,
       onMapCreated: (c) => _mapController = c,
       zoomControlsEnabled: false,
       // SingleChildScrollView 안에 있어 EagerGestureRecognizer 없이는

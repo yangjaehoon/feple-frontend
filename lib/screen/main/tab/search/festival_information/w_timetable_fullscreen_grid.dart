@@ -2,10 +2,10 @@ import 'dart:math';
 
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
-import 'package:feple/common/constant/timetable_colors.dart';
 import 'package:feple/common/data/preference/prefs.dart';
 import 'package:feple/common/dart/extension/time_of_day_extension.dart';
 import 'package:feple/model/timetable_entry.dart';
+import 'package:feple/screen/main/tab/search/festival_information/timetable_card_layout.dart';
 import 'package:feple/screen/main/tab/search/festival_information/timetable_style.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_timetable_stage_cell.dart';
 import 'package:feple/model/my_timetable_entry.dart';
@@ -46,12 +46,10 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
 
   Offset? _tapPos;
 
-  double _toY(String time, double pxPerMin) => timetableMinutesToY(time, _startHour, pxPerMin);
-
   Color _stageColor(String stage) => timetableStageColor(stage, _stages);
 
   // "페스티벌 하루" 기준 분(0시가 아니라 startHour 이후로 이어짐) — 자정 넘김
-  // 항목이 겹침 판정에서 어긋나지 않도록 _toY와 같은 환산을 쓴다.
+  // 항목이 겹침 판정에서 어긋나지 않도록 카드 배치(timetableMinutesToY)와 같은 환산을 쓴다.
   int _minutesOf(String time) => minutesInFestivalDay(time, _startHour);
 
   // 선택된 날짜 탭이 지금 진행 중이고 현재 시각이 그리드 범위 안에 있을 때만
@@ -249,60 +247,23 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
     );
   }
 
-  List<Widget> _buildOfficialEntries(double pxPerMin, double stageW) {
-    return _range.filtered.expand<Widget>((entry) {
-      final rawTop = _toY(entry.startTime, pxPerMin);
-      // 자정을 넘기는 공연은 _toY 차이가 음수가 될 수 있으므로
-      // 랩어라운드를 이미 보정한 durationMinutes로 계산
-      final cardH = entry.durationMinutes * pxPerMin;
-      final clampedH = (cardH - 4).clamp(4.0, double.infinity);
-      if (entry.isOps) {
-        final columnCount = opsColumnCount(_stages);
-        return List.generate(columnCount, (i) {
-          final rect = timetableCardRect(
-            columnIndex: i,
-            stageW: stageW,
-            topPad: _topPad,
-            rawTop: rawTop,
-            height: clampedH,
-          );
-          return Positioned(
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
-            child: _OfficialCard(
-              entry: entry,
-              color: kOpsColor,
-              followed: false,
-              cardH: cardH - 4,
-            ),
-          );
-        });
-      }
-      final stageIndex = _stages.indexOf(entry.stageName);
-      if (stageIndex < 0) return const <Widget>[];
-      final rect = timetableCardRect(
-        columnIndex: stageIndex,
+  List<Widget> _buildOfficialEntries(double pxPerMin, double stageW) =>
+      TimetableCardLayout(
+        stages: _stages,
+        followedNames: widget.followedNames,
+        startHour: _startHour,
         stageW: stageW,
         topPad: _topPad,
-        rawTop: rawTop,
-        height: clampedH,
-      );
-      return [Positioned(
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-        child: _OfficialCard(
-          entry: entry,
-          color: _stageColor(entry.stageName),
-          followed: entry.isFollowedBy(widget.followedNames),
-          cardH: cardH - 4,
+        pxPerMin: pxPerMin,
+      ).place(
+        _range.filtered,
+        (card) => _OfficialCard(
+          entry: card.entry,
+          color: card.color,
+          followed: card.followed,
+          cardH: card.height,
         ),
-      )];
-    }).toList();
-  }
+      );
 
   List<Widget> _buildUserEntries(double pxPerMin, double stageW) {
     return widget.userEntries.map((entry) {
@@ -378,16 +339,7 @@ class _OfficialCard extends StatelessWidget {
 
     return Container(
       clipBehavior: Clip.hardEdge,
-      decoration: BoxDecoration(
-        color: followed ? color.withValues(alpha: 0.88) : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-        border: followed
-            ? null
-            : Border.all(color: color.withValues(alpha: 0.6), width: 1.5),
-        boxShadow: followed
-            ? [BoxShadow(color: color.withValues(alpha: 0.3), blurRadius: 4, offset: const Offset(0, 2))]
-            : null,
-      ),
+      decoration: timetableCardDecoration(color: color, followed: followed),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: nameFontSize < 5.0
           ? const SizedBox.shrink()

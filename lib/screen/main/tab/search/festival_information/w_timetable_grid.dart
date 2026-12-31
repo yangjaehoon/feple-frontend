@@ -1,8 +1,8 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
-import 'package:feple/common/constant/timetable_colors.dart';
 import 'package:feple/model/timetable_entry.dart';
 import 'package:flutter/material.dart';
+import 'timetable_card_layout.dart';
 import 'timetable_style.dart';
 import 'w_timetable_stage_cell.dart';
 
@@ -47,8 +47,6 @@ class TimetableGrid extends StatelessWidget {
     required this.availableW,
     required this.scrollControllers,
   });
-
-  double _toY(String time) => timetableMinutesToY(time, startHour, _minPx);
 
   Color _colorFor(String stage) => timetableStageColor(stage, stages);
 
@@ -179,63 +177,22 @@ class TimetableGrid extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildPerformanceCards(double stageW) {
-    final cards = <Widget>[];
-    for (final entry in filtered) {
-      final rawTop = _toY(entry.startTime);
-      // 자정을 넘기는 공연은 endTime의 시각이 startTime보다 작아 _toY 차이가
-      // 음수가 될 수 있으므로, 랩어라운드를 이미 보정한 durationMinutes로 계산
-      final clampedH = (entry.durationMinutes * _minPx - 4).clamp(4.0, double.infinity);
-      if (entry.isOps) {
-        // 운영 항목: 별도 열 없이 모든 스테이지 열에 동일하게 표시.
-        final columnCount = opsColumnCount(stages);
-        for (int i = 0; i < columnCount; i++) {
-          final rect = timetableCardRect(
-            columnIndex: i,
-            stageW: stageW,
-            topPad: _topPad,
-            rawTop: rawTop,
-            height: clampedH,
-          );
-          cards.add(Positioned(
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
-            child: _PerformanceCard(
-              entry: entry,
-              color: kOpsColor,
-              cardHeight: clampedH,
-              isFollowed: false,
-            ),
-          ));
-        }
-      } else {
-        final stageIndex = stages.indexOf(entry.stageName);
-        if (stageIndex < 0) continue;
-        final rect = timetableCardRect(
-          columnIndex: stageIndex,
-          stageW: stageW,
-          topPad: _topPad,
-          rawTop: rawTop,
-          height: clampedH,
-        );
-        cards.add(Positioned(
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-          child: _PerformanceCard(
-            entry: entry,
-            color: _colorFor(entry.stageName),
-            cardHeight: clampedH,
-            isFollowed: entry.isFollowedBy(followedNames),
-          ),
-        ));
-      }
-    }
-    return cards;
-  }
+  List<Widget> _buildPerformanceCards(double stageW) => TimetableCardLayout(
+        stages: stages,
+        followedNames: followedNames,
+        startHour: startHour,
+        stageW: stageW,
+        topPad: _topPad,
+        pxPerMin: _minPx,
+      ).place(
+        filtered,
+        (card) => _PerformanceCard(
+          entry: card.entry,
+          color: card.color,
+          cardHeight: card.height,
+          isFollowed: card.followed,
+        ),
+      );
 }
 
 class _TimetableGridPainter extends CustomPainter {
@@ -305,16 +262,7 @@ class _PerformanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: isFollowed ? color.withValues(alpha: 0.88) : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-        border: isFollowed
-            ? null
-            : Border.all(color: color.withValues(alpha: 0.6), width: 1.5),
-        boxShadow: isFollowed
-            ? [BoxShadow(color: color.withValues(alpha: 0.3), blurRadius: 4, offset: const Offset(0, 2))]
-            : null,
-      ),
+      decoration: timetableCardDecoration(color: color, followed: isFollowed),
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

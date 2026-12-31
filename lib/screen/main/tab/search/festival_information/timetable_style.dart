@@ -1,3 +1,4 @@
+import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/constant/timetable_colors.dart';
 import 'package:flutter/material.dart';
 
@@ -23,19 +24,24 @@ Widget clampTimetableTextScale(BuildContext context, {required Widget child}) {
 /// 그날 실제 공연이 없어 stages가 비어있어도 카드가 사라지지 않도록 최소 1칸을 보장한다.
 int opsColumnCount(List<String> stages) => stages.isEmpty ? 1 : stages.length;
 
-/// 타임테이블 카드 한 칸의 배치 좌표/크기. compact/fullscreen 그리드가 카드
-/// 위젯 자체는 각자 다르게 그리지만(폰트 크기 적응 여부 등), 열 안에서의
-/// 위치 계산(좌우 3px/6px 인셋, 상하 2px 인셋)은 동일하다.
-({double left, double top, double width, double height}) timetableCardRect({
-  required int columnIndex,
-  required double stageW,
-  required double topPad,
-  required double rawTop,
-  required double height,
+/// 공식 라인업 카드의 배경 — 팔로우한 아티스트는 채우고, 나머지는 테두리만 그린다.
+BoxDecoration timetableCardDecoration({
+  required Color color,
+  required bool followed,
 }) =>
-    (
-      left: columnIndex * stageW + 3,
-      top: topPad + rawTop + 2,
-      width: stageW - 6,
-      height: height,
+    BoxDecoration(
+      color: followed ? color.withValues(alpha: 0.88) : Colors.transparent,
+      borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+      border: followed
+          ? null
+          : Border.all(color: color.withValues(alpha: 0.6), width: 1.5),
+      boxShadow: followed
+          ? [
+              BoxShadow(
+                color: color.withValues(alpha: 0.3),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ]
+          : null,
     );

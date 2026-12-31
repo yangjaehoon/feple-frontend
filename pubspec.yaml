@@ -45,17 +45,17 @@ dependencies:
   freezed_annotation: ^3.1.0
 
   #auth (로그인, 보안 저장소)
-  firebase_auth: ^6.7.1
+  firebase_auth: ^7.2.0
   kakao_flutter_sdk_user: ^2.0.1
   sign_in_with_apple: ^8.2.0
   google_sign_in: ^7.2.0
   flutter_secure_storage: ^11.2.0
 
   #firebase (인증 제외)
-  firebase_core: ^4.15.2
-  firebase_messaging: ^16.7.1
-  firebase_crashlytics: ^5.4.1
-  firebase_performance: ^0.11.7
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
+  firebase_crashlytics: ^6.2.0
+  firebase_performance: ^0.12.3
   flutter_local_notifications: ^22.3.1
 
   #data
@@ -112,8 +112,8 @@ dev_dependencies:
 
   #test - platform interface mock
   # firebase_auth 6.7.x는 9.1.0에서 생긴 인자를 쓰면서 9.0.7부터 허용한다. 9.1.0보다 낮으면 앱이 컴파일되지 않는다.
-  firebase_auth_platform_interface: ^9.1.0
-  firebase_core_platform_interface: ^8.1.0
+  firebase_auth_platform_interface: ^9.3.0
+  firebase_core_platform_interface: ^8.2.0
   image_picker_platform_interface: ^2.11.1
   plugin_platform_interface: ^2.1.8
   url_launcher_platform_interface: ^2.3.2

@@ -239,6 +239,14 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/festivals/1'), isNotNull); // 유지
     });
 
+    test('댓글 좋아요 → 좋아요 여부가 담긴 댓글 목록 캐시 삭제', () async {
+      await ApiCacheStore.put('http://api/comments/post/10', []);
+
+      await ApiCacheStore.invalidateFor('http://api/comments/5/like');
+
+      expect(ApiCacheStore.getSync('http://api/comments/post/10'), isNull);
+    });
+
     test('알림 읽음 처리 → notifications 캐시 삭제', () async {
       await ApiCacheStore.put('http://api/notifications/my/unread-count', 3);
       await ApiCacheStore.put('http://api/posts/1', {'title': '글'}); // 무관

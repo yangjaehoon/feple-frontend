@@ -6,6 +6,7 @@ import 'package:feple/injection.dart';
 import 'package:feple/login/s_login.dart';
 import 'package:feple/model/comment_detail.dart';
 import 'package:feple/provider/user_provider.dart';
+import 'package:feple/screen/main/tab/community_board/w_like_comment_row.dart';
 import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
 import 'package:feple/service/block_service.dart';
 import 'package:feple/service/comment_service.dart';
@@ -306,6 +307,57 @@ void main() {
             parentId: null,
             anonymous: false,
           )).called(1);
+    });
+
+    testWidgets('댓글을 등록하면 입력창을 비운다', (tester) async {
+      when(() => mockCommentService.submitComment(
+            postId: any(named: 'postId'),
+            content: any(named: 'content'),
+            parentId: any(named: 'parentId'),
+            anonymous: any(named: 'anonymous'),
+          )).thenAnswer((_) async {});
+
+      await pump(tester);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '댓글');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+
+      final input = tester.widget<TextField>(find.byType(TextField));
+      expect(input.controller!.text, isEmpty);
+    });
+
+    testWidgets('스크랩해도 쓰던 댓글은 지워지지 않는다', (tester) async {
+      when(() => mockScrapService.toggleScrap(10)).thenAnswer((_) async {});
+
+      await pump(tester);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '쓰던 댓글');
+      final row = tester.widget<LikeCommentRow>(find.byType(LikeCommentRow));
+      row.onScrapTap();
+      await tester.pumpAndSettle();
+
+      verify(() => mockScrapService.toggleScrap(10)).called(1);
+      final input = tester.widget<TextField>(find.byType(TextField));
+      expect(input.controller!.text, '쓰던 댓글');
+    });
+
+    testWidgets('댓글을 못 불러오면 빈 상태 대신 에러를 보여주고 재시도할 수 있다', (tester) async {
+      when(() => mockCommentService.fetchPostComments(10))
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await pump(tester);
+      await tester.pump();
+
+      expect(find.text('be_first_to_comment'.tr()), findsNothing);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+
+      when(() => mockCommentService.fetchPostComments(10))
+          .thenAnswer((_) async => []);
+      await tester.tap(find.text('retry'.tr()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('be_first_to_comment'.tr()), findsOneWidget);
     });
   });
 }

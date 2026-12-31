@@ -65,7 +65,8 @@ abstract final class ApiCachePolicy {
         ['/posts/${m.group(1)}/scraped', '/scrapped', '/posts/${m.group(1)}']),
     (RegExp(r'/view'), (_) => const <String>[]), // 조회수 — 무효화 불필요
     (RegExp(r'/posts'), (_) => ['/posts']),
-    (RegExp(r'/comments/(\d+)/like'), (m) => ['/comments/${m.group(1)}']),
+    // 댓글 좋아요도 여기 걸린다 — 좋아요 여부가 담기는 목록(/comments/post/{postId})의
+    // 게시글 id를 요청 URL로는 알 수 없어 댓글 캐시를 모두 지운다
     (RegExp(r'/comments'), (_) => ['/comments']),
     (RegExp(r'/notifications'), (_) => ['/notifications']),
     (RegExp(r'/certifications'), (_) => ['/certifications']),

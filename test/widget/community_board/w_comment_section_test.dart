@@ -90,6 +90,25 @@ void main() {
       expect(find.text('대댓글'), findsOneWidget);
     });
 
+    testWidgets('부모 댓글이 없어진 답글도 안내 문구 아래에 원래 순서로 보여준다', (tester) async {
+      await _pump(
+        tester,
+        CommentSection(
+          rootComments: [_comment(id: 3, content: '나중 댓글')],
+          repliesMap: {
+            1: [_comment(id: 2, content: '남은 답글', parentId: 1)],
+          },
+        ),
+      );
+
+      final placeholder = find.text('comment_unavailable'.tr());
+      expect(placeholder, findsOneWidget);
+      expect(find.text('be_first_to_comment'.tr()), findsNothing);
+      double top(Finder f) => tester.getTopLeft(f).dy;
+      expect(top(placeholder), lessThan(top(find.text('남은 답글'))));
+      expect(top(find.text('남은 답글')), lessThan(top(find.text('나중 댓글'))));
+    });
+
     testWidgets('수정된 댓글이면 edited 표시를 보여준다', (tester) async {
       await _pump(
         tester,

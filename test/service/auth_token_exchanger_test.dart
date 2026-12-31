@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/exception/age_restricted_exception.dart';
 import 'package:feple/common/exception/user_banned_exception.dart';
+import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
 import 'package:feple/service/auth/auth_token_exchanger.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +44,20 @@ void main() {
 
       expect(user.id, 1);
       expect(user.nickname, 'tester1');
+    });
+
+    test('성공하면 게스트로 받아 둔 응답 캐시를 비운다', () async {
+      const url = 'http://api/comments/post/10';
+      await ApiCacheStore.put(url, []);
+      server.enqueue(
+        body:
+            '{"accessToken":"access1","refreshToken":"refresh1","user":{"id":1,"nickname":"tester1"}}',
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      await exchanger.exchangeFirebaseToken('id-token');
+
+      expect(ApiCacheStore.getSync(url), isNull);
     });
 
     test('서버 오류 응답이면 auth_err_auth_failed 예외를 던진다', () async {

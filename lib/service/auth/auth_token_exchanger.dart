@@ -7,6 +7,7 @@ import '../../common/exception/auth_exchange_exception.dart';
 import '../../common/exception/user_banned_exception.dart';
 import '../../common/util/response_parsing.dart';
 import '../../model/user_model.dart' as app;
+import '../../network/api_cache_store.dart';
 import '../../network/api_error_code.dart';
 import '../../network/dio_client.dart';
 
@@ -103,6 +104,9 @@ class AuthTokenExchanger {
     if (refreshToken != null) await TokenStore.saveRefreshToken(refreshToken);
     // 새 세션 시작 — 이전 세션의 만료 정리 가드가 남아 있으면 이 세션의 토큰 갱신이 막힌다.
     DioClient.markSessionStarted();
+    // 게스트로 받아 둔 응답에는 내 좋아요 여부 등이 빠져 있다 — 남겨 두면 이미 좋아요한
+    // 글이 아닌 것처럼 보여, 누르면 오히려 취소된다.
+    await ApiCacheStore.clearAll();
   }
 
   app.AppUser _parseUser(Map<String, dynamic> json) {

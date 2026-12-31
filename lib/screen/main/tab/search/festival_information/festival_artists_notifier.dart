@@ -46,6 +46,8 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
   Future<void> updateUser(int? newUserId) async {
     if (newUserId == userId) return;
     userId = newUserId;
+    // 새 계정의 목록을 못 불러와도 이전 계정의 팔로우 표시가 남지 않게 먼저 비운다
+    followedIds = {};
     await _refreshFollowedIds();
   }
 

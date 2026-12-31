@@ -349,7 +349,7 @@ double _textScaleOf(BuildContext context) =>
 
 class _OfficialCard extends StatelessWidget {
   /// 시각·소요 시간을 빼고도 이름이 들어갈 만큼 넓은 칸의 최소 폭(좌우 여백 제외).
-  static const double _oneLineMinWidth = 170;
+  static const double _oneLineMinWidth = 145;
   static const double _lineHeight = 1.25;
   static const double _subFontRatio = 9 / 11;
 
@@ -425,19 +425,30 @@ class _OfficialCard extends StatelessWidget {
     );
   }
 
-  /// 칸이 좁으면 한 줄에 다 넣을 때 이름 자리가 없어진다 — 이름을 먼저 두고, 높이가
-  /// 남을 때만 아래에 시각을 적는다.
+  /// 칸이 좁으면 한 줄에 다 넣을 때 이름 자리가 없어진다 — 이름 아래에 시각을 두고,
+  /// 두 줄이 안 들어가는 짧은 공연은 시작 시각만 이름 앞에 적는다.
   Widget _buildNameFirst(BuildContext context, double availH, double nameFontSize,
       Color nameColor, Color subColor) {
     final subFontSize = nameFontSize * _subFontRatio;
     final textScale = _textScaleOf(context);
     final twoLinesH = (nameFontSize + subFontSize) * _lineHeight * textScale;
+    if (availH < twoLinesH) {
+      return Center(
+        child: Row(
+          children: [
+            _buildSubText(entry.startTime, subFontSize, subColor),
+            const SizedBox(width: 3),
+            Expanded(child: _buildName(context, nameFontSize, nameColor)),
+          ],
+        ),
+      );
+    }
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildName(context, nameFontSize, nameColor),
-        if (availH >= twoLinesH) _buildSubText(entry.timeRange, subFontSize, subColor),
+        _buildSubText(entry.timeRange, subFontSize, subColor),
         if (entry.memberArtistNames.isNotEmpty && availH > twoLinesH + 10 * textScale)
           _buildMemberNames(context, subFontSize, subColor),
       ],

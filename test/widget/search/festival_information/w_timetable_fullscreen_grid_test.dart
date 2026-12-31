@@ -154,6 +154,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('짧은 공연도 시작 시각과 이름을 함께 보여준다', (tester) async {
+      await pump(
+        tester,
+        range: TimetableRange(
+          filtered: [_entry(artistName: '신인', endTime: '12:30')],
+          stages: stages,
+          startHour: 12,
+          endHour: 24,
+        ),
+      );
+
+      expect(find.text('신인'), findsOneWidget);
+      expect(find.text('12:00'), findsNWidgets(2)); // 시간축 + 카드
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('공연과 겹쳐 좁아진 내 일정 카드의 글자가 넘치지 않는다', (tester) async {
       await pump(
         tester,

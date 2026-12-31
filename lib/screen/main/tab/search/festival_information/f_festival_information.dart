@@ -71,13 +71,18 @@ class _FestivalInformationFragmentState
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return OfflineBanner(
-      child: Container(
-        color: colors.backgroundMain,
-        child: Stack(
-          children: [
-            _buildScrollBody(colors),
-            FepleAppBar('festival_detail'.tr(), showBackButton: true),
-          ],
+      // 공유 링크·알림으로 열면 탭 화면의 Scaffold 바깥에 놓인다 — 자체 Scaffold가
+      // 없으면 스낵바가 뒤에 가려진 화면에 떠 사용자에게 보이지 않는다
+      child: Scaffold(
+        backgroundColor: colors.backgroundMain,
+        resizeToAvoidBottomInset: false,
+        body: SizedBox.expand(
+          child: Stack(
+            children: [
+              _buildScrollBody(colors),
+              FepleAppBar('festival_detail'.tr(), showBackButton: true),
+            ],
+          ),
         ),
       ),
     );

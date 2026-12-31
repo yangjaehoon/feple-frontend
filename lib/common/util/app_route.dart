@@ -50,7 +50,7 @@ void popRouteWithResult<T>(BuildContext context, T result) {
 ///
 /// 탭 내부 네비게이션(각 탭의 중첩 Navigator)과 달리 루트 Navigator는
 /// MainScreen의 Scaffold 바깥에 있어 Material 조상이 없다 — 목적지 화면이
-/// 자체 Scaffold를 갖고 있지 않으면(예: FestivalInformationFragment) 그
+/// 자체 Scaffold를 갖고 있지 않으면 그
 /// 안의 InkWell 계열 위젯이 "No Material widget found"로 깨진다(딥링크·FCM
 /// 알림 탭으로 진입 시 게시판 미리보기 섹션이 깨지는 것을 실측으로 확인).
 /// `MaterialType.transparency`라 배경색 등 시각적 변화 없이 Material

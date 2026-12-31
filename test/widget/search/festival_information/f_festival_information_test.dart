@@ -128,7 +128,7 @@ void main() {
     }
   });
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool insideTab = true}) async {
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
     tester.view.physicalSize = const Size(1080, 4000);
@@ -152,7 +152,9 @@ void main() {
           child: ChangeNotifierProvider<UserProvider>.value(
             value: userProvider,
             child: MaterialApp(
-              home: Scaffold(body: FestivalInformationFragment(poster: _poster())),
+              home: insideTab
+                  ? Scaffold(body: FestivalInformationFragment(poster: _poster()))
+                  : FestivalInformationFragment(poster: _poster()),
             ),
           ),
         ),
@@ -214,6 +216,19 @@ void main() {
   });
 
   group('FestivalInformationFragment 새로고침', () {
+    // 공유 링크·알림으로 열면 탭 화면의 Scaffold 바깥이라, 자체 Scaffold가 없으면
+    // 스낵바를 띄울 곳이 없다
+    testWidgets('탭 밖에서 열려도 새로고침 실패 안내가 보인다', (tester) async {
+      await pump(tester, insideTab: false);
+      when(() => mockDetailService.fetchTimetable(any()))
+          .thenThrow(Exception('네트워크 오류'));
+
+      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      await tester.pump();
+
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+    });
+
     testWidgets('pull-to-refresh 시 아티스트/타임테이블/부스맵/셋리스트를 다시 불러온다', (tester) async {
       await pump(tester);
 

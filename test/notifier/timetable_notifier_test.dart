@@ -98,6 +98,21 @@ void main() {
     expect(notifier.followedNames, {'Artist A'});
   });
 
+  test('계정이 바뀌면 새 목록을 못 불러와도 이전 계정의 하이라이트를 지운다', () async {
+    when(() => mockDetailService.fetchTimetable(1))
+        .thenAnswer((_) async => [_entry()]);
+    when(() => mockFollowService.fetchFollowedArtistNames(42))
+        .thenAnswer((_) async => {'Artist'});
+    when(() => mockFollowService.fetchFollowedArtistNames(43))
+        .thenThrow(Exception('network'));
+    final notifier = make(userId: 42);
+    await notifier.fetch();
+
+    await notifier.updateUser(43);
+
+    expect(notifier.followedNames, isEmpty);
+  });
+
   group('fetch', () {
     test('성공 시 entries·followedNames 채워지고 isLoading false, error null', () async {
       when(() => mockDetailService.fetchTimetable(1))

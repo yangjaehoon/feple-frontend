@@ -3,13 +3,18 @@ import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/login_gate.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_expandable_text.dart';
+import 'package:feple/common/widget/w_report_sheet.dart';
 import 'package:feple/common/widget/w_star_rating_row.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/model/festival_review.dart';
 import 'package:feple/service/certification_service.dart';
+import 'package:feple/service/report_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-/// 페스티벌 리뷰 시트의 리뷰 한 건 — 아바타·닉네임·별점·본문 + 좋아요(낙관적).
+/// 페스티벌 리뷰 시트의 리뷰 한 건 — 아바타·닉네임·별점·본문 + 좋아요(낙관적) + 신고.
+///
+/// 후기에는 작성자 프로필로 가는 길이 없어 차단할 수 없으므로, 신고가 유일한 조치 경로다.
 class ReviewCard extends StatefulWidget {
   final FestivalReview review;
   final AbstractThemeColors colors;
@@ -36,6 +41,28 @@ class _ReviewCardState extends State<ReviewCard> {
     super.initState();
     _likeCount = widget.review.likeCount;
     _likedByMe = widget.review.likedByMe;
+  }
+
+  // 신고할 내용(한줄 후기 글)이 있는 남의 후기에만 신고 버튼을 보인다
+  bool get _canReport {
+    final review = widget.review;
+    final text = review.userReview;
+    return !review.mine && text != null && text.isNotEmpty;
+  }
+
+  Future<void> _report() async {
+    if (!await ensureLoggedIn(context)) return;
+    if (!mounted) return;
+    await showReportSheet(
+      context,
+      titleKey: 'report_review',
+      onSubmit: (reason, detail) => sl<ReportService>().submitReviewReport(
+        widget.review.reviewId,
+        reason,
+        detail: detail,
+      ),
+      duplicateErrorKey: 'report_review_duplicate',
+    );
   }
 
   Future<void> _toggleLike() async {
@@ -82,7 +109,7 @@ class _ReviewCardState extends State<ReviewCard> {
             ],
           ),
           const SizedBox(height: AppDimens.space8),
-          _buildLikeButton(colors),
+          _buildActions(colors),
           const SizedBox(height: AppDimens.space10),
           Divider(color: colors.divider, height: 1),
         ],
@@ -158,10 +185,30 @@ class _ReviewCardState extends State<ReviewCard> {
     );
   }
 
-  Widget _buildLikeButton(AbstractThemeColors colors) {
+  Widget _buildActions(AbstractThemeColors colors) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
+        if (_canReport) ...[
+          Semantics(
+            container: true,
+            button: true,
+            label: 'report_review'.tr(),
+            child: GestureDetector(
+              onTap: _report,
+              behavior: HitTestBehavior.opaque,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Icon(
+                  Icons.flag_outlined,
+                  size: 14,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppDimens.space8),
+        ],
         GestureDetector(
           onTap: _toggleLike,
           behavior: HitTestBehavior.opaque,

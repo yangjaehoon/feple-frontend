@@ -495,6 +495,8 @@
   "report_comment": "댓글 신고",
   "report_photo": "사진 신고",
   "report_user": "사용자 신고",
+  "report_review": "후기 신고",
+  "report_review_duplicate": "이미 신고한 후기입니다.",
   "report_photo_duplicate": "이미 신고한 사진입니다.",
   "report_reason_spam": "스팸/광고",
   "report_reason_abuse": "욕설/혐오",

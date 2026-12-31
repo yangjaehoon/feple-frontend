@@ -32,6 +32,7 @@ import 'package:feple/screen/s_bootstrap_failure.dart';
 import 'package:feple/screen/s_force_update.dart';
 import 'package:feple/screen/s_maintenance.dart';
 import 'package:feple/service/app_config_service.dart';
+import 'package:feple/service/fcm_service.dart';
 import 'package:feple/service/user_service.dart';
 
 Future<void> main() async {
@@ -196,6 +197,8 @@ class _MyAppState extends State<MyApp> {
     final userProvider = Provider.of<UserProvider>(context, listen: false);
     // 먼저 플래그를 내려 게이트를 확실히 벗어난 뒤, 최신 프로필로 재동기화한다.
     await userProvider.markAgeVerified();
+    // 확인 전에는 서버가 토큰 등록을 403으로 거부하므로 로그인 때 미뤄 둔 등록을 여기서 한다.
+    unawaited(sl<FcmService>().resumeSession());
     final id = userProvider.currentUserId;
     if (id != null) {
       try {
@@ -221,7 +224,21 @@ class _MyAppState extends State<MyApp> {
     } finally {
       FlutterNativeSplash.remove();
       _maybePromptRecommendedUpdate();
+      _resumePushForSavedLogin();
     }
+  }
+
+  /// 저장된 로그인으로 들어온 경우 푸시(앞화면 알림·알림 탭 이동·토큰 갱신)를
+  /// 다시 건다. 로그인 화면은 거치지 않으므로 여기서 하지 않으면 설정되지 않는다.
+  /// 생년월일 확인 전이면 [_onAgeVerified]가 맡는다. 알림으로 앱이 열렸다면
+  /// 그 화면으로 이동하므로 Navigator가 붙은 첫 프레임 뒤로 미룬다.
+  void _resumePushForSavedLogin() {
+    if (!mounted) return;
+    final user = Provider.of<UserProvider>(context, listen: false).user;
+    if (user == null || user.ageVerificationRequired) return;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(sl<FcmService>().resumeSession()),
+    );
   }
 
   void _maybePromptRecommendedUpdate() {

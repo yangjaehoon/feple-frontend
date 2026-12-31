@@ -24,6 +24,7 @@ class FcmService {
     FcmNavigationHandler? navHandler,
     FcmTokenService? tokenService,
     FcmNotificationHandler? notifHandler,
+    void Function()? registerBackgroundHandler,
   }) {
     final resolvedMessaging = messaging ?? FirebaseMessaging.instance;
     final resolvedNavHandler = navHandler ?? FcmNavigationHandler();
@@ -36,18 +37,25 @@ class FcmService {
             FlutterLocalNotificationsPlugin(),
             onTap: resolvedNavHandler.navigate,
           ),
+      registerBackgroundHandler:
+          registerBackgroundHandler ?? _registerDefaultBackgroundHandler,
     );
   }
+
+  static void _registerDefaultBackgroundHandler() =>
+      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   FcmService._({
     required FirebaseMessaging messaging,
     required FcmNavigationHandler navHandler,
     required FcmTokenService tokenService,
     required FcmNotificationHandler notifHandler,
+    required void Function() registerBackgroundHandler,
   })  : _messaging = messaging,
         _navHandler = navHandler,
         _tokenService = tokenService,
-        _notifHandler = notifHandler;
+        _notifHandler = notifHandler,
+        _registerBackgroundHandler = registerBackgroundHandler;
 
   static final instance = FcmService();
 
@@ -55,40 +63,67 @@ class FcmService {
   final FcmNavigationHandler _navHandler;
   final FcmNotificationHandler _notifHandler;
   final FcmTokenService _tokenService;
+  final void Function() _registerBackgroundHandler;
 
   StreamSubscription? _messageSubscription;
   StreamSubscription? _tokenSubscription;
   StreamSubscription? _openedAppSubscription;
+  bool _initialMessageHandled = false;
 
-  /// 알림 권한을 처음 요청하는 경우 사전 설명 바텀시트를 먼저 표시.
-  /// 이미 권한이 결정된 경우(허용/거부)에는 바텀시트 없이 바로 진행.
-  /// 실패해도 로그인 흐름을 막지 않도록 여기서 삼키되, Crashlytics에는 non-fatal로
-  /// 남김 — ic_notification 리소스 누락이 debugPrint로만 남아 오래 눈에 안 띄었던
-  /// 사고 이후 추가됨.
-  Future<void> initWithRationale() async {
+  /// 마지막으로 시작한 설정. 다음 설정은 이게 끝난 뒤에 돈다.
+  Future<void> _pendingSetup = Future.value();
+
+  /// 로그인을 마친 직후에 부른다. 알림 권한을 처음 요청하는 경우 사전 설명
+  /// 바텀시트를 먼저 표시하고, 이미 권한이 결정된 경우(허용/거부)에는 바텀시트
+  /// 없이 바로 진행한다.
+  ///
+  /// [registerToken]이 false면 토큰 서버 등록을 [resumeSession]으로 미룬다 —
+  /// 생년월일 확인 전 사용자는 서버가 403(AGE_VERIFICATION_REQUIRED)으로 거부한다.
+  Future<void> initWithRationale({bool registerToken = true}) =>
+      _reportingFailure('initWithRationale', () async {
+        _registerBackgroundHandler();
+        await _requestPermissionWithRationale();
+        await _setupInOrder(registerToken: registerToken);
+      });
+
+  /// 저장된 로그인으로 앱을 다시 켰을 때와 생년월일 확인을 마쳤을 때 부른다.
+  /// 이게 없으면 콜드스타트 뒤에는 알림 탭 이동·앞화면 알림·토큰 갱신 반영이
+  /// 모두 빠진다(로그인 화면을 거칠 때만 설정되던 회귀).
+  ///
+  /// 권한은 묻지 않는다 — 권한 안내는 로그인 때 한 번이면 되고, 앱을 켤 때마다
+  /// 뜨면 안 된다.
+  Future<void> resumeSession() => _reportingFailure('resumeSession', () async {
+        _registerBackgroundHandler();
+        await _setupInOrder(registerToken: true);
+      });
+
+  Future<void> _requestPermissionWithRationale() async {
+    final current = await _messaging.getNotificationSettings();
+    final needsRationale = current.authorizationStatus == AuthorizationStatus.notDetermined;
+
+    bool requestPermission = true;
+    if (needsRationale) {
+      final ctx = App.navigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        requestPermission = await PermissionRationale.showNotification(ctx);
+      }
+    }
+
+    if (requestPermission) {
+      final settings = await _messaging.requestPermission(alert: true, badge: true, sound: true);
+      debugPrint('[FCM] 권한 상태: ${settings.authorizationStatus}');
+    }
+  }
+
+  /// 실패해도 로그인·앱 시작 흐름을 막지 않도록 여기서 삼키되, Crashlytics에는
+  /// non-fatal로 남김 — ic_notification 리소스 누락이 debugPrint로만 남아 오래
+  /// 눈에 안 띄었던 사고 이후 추가됨.
+  Future<void> _reportingFailure(String action, Future<void> Function() body) async {
     try {
-      FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-      final current = await _messaging.getNotificationSettings();
-      final needsRationale = current.authorizationStatus == AuthorizationStatus.notDetermined;
-
-      bool requestPermission = true;
-      if (needsRationale) {
-        final ctx = App.navigatorKey.currentContext;
-        if (ctx != null && ctx.mounted) {
-          requestPermission = await PermissionRationale.showNotification(ctx);
-        }
-      }
-
-      if (requestPermission) {
-        final settings = await _messaging.requestPermission(alert: true, badge: true, sound: true);
-        debugPrint('[FCM] 권한 상태: ${settings.authorizationStatus}');
-      }
-
-      await _setup();
+      await body();
     } catch (e, st) {
-      debugPrint('[FCM] init failed: $e');
-      unawaited(FirebaseCrashlytics.instance.recordError(e, st, fatal: false, reason: 'FCM initWithRationale failed'));
+      debugPrint('[FCM] $action failed: $e');
+      unawaited(FirebaseCrashlytics.instance.recordError(e, st, fatal: false, reason: 'FCM $action failed'));
     }
   }
 
@@ -126,7 +161,19 @@ class FcmService {
     _openedAppSubscription = null;
   }
 
-  Future<void> _setup() async {
+  /// 설정이 겹치지 않게 하나씩 돌린다 — 로그인 때 설정이 권한 안내 창에서
+  /// 기다리는 동안 생년월일 확인 뒤 설정이 시작되면, 한쪽의 구독 해제가 다른
+  /// 쪽이 구독을 걸기 전에 끝나 리스너(onTokenRefresh 등)가 중복으로 남는다.
+  /// 앞선 설정의 실패는 그 호출부가 이미 보고했으므로 여기서는 무시하고 잇는다.
+  Future<void> _setupInOrder({required bool registerToken}) {
+    final next = _pendingSetup
+        .catchError((Object _) {})
+        .then((_) => _setup(registerToken: registerToken));
+    _pendingSetup = next;
+    return next;
+  }
+
+  Future<void> _setup({required bool registerToken}) async {
     await _notifHandler.initialize();
 
     await _cancelSubscriptions();
@@ -137,11 +184,18 @@ class FcmService {
       (msg) => _navHandler.navigate(Map<String, dynamic>.from(msg.data)),
     );
 
-    final initialMessage = await _messaging.getInitialMessage();
-    if (initialMessage != null) {
-      await _navHandler.navigate(Map<String, dynamic>.from(initialMessage.data));
+    // 앱을 연 알림은 프로세스당 한 번만 처리한다 — 콜드스타트 설정 뒤 같은
+    // 프로세스에서 다시 로그인하거나 생년월일 확인을 마쳐 _setup이 또 돌 때,
+    // 플랫폼이 같은 메시지를 다시 돌려주면 같은 화면이 두 번 열린다.
+    if (!_initialMessageHandled) {
+      _initialMessageHandled = true;
+      final initialMessage = await _messaging.getInitialMessage();
+      if (initialMessage != null) {
+        await _navHandler.navigate(Map<String, dynamic>.from(initialMessage.data));
+      }
     }
 
+    if (!registerToken) return;
     await _tokenService.register(language: _currentLanguage());
     _tokenSubscription = _messaging.onTokenRefresh.listen((token) {
       _tokenService.sendToServer(token, language: _currentLanguage());

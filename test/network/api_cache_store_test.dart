@@ -402,6 +402,54 @@ void main() {
   // ───────────────────────────────────────────────────
   // E. clearAll — 로그아웃 시 계정 간 캐시 유출 방지
   // ───────────────────────────────────────────────────
+  group('무효화보다 먼저 출발한 조회', () {
+    test('무효화된 URL의 늦은 응답은 저장하지 않는다', () async {
+      final requestedAt = ApiCacheStore.revision;
+      await ApiCacheStore.invalidateFor('http://api/posts/3/like');
+
+      await ApiCacheStore.put('http://api/posts/3', {'likeCount': 0},
+          requestedAt: requestedAt);
+      await ApiCacheStore.put('http://api/posts/30', {'likeCount': 5},
+          requestedAt: requestedAt); // 무관
+
+      expect(ApiCacheStore.getSync('http://api/posts/3'), isNull);
+      expect(ApiCacheStore.getSync('http://api/posts/30'), isNotNull);
+    });
+
+    test('무효화 뒤에 출발한 조회의 응답은 저장한다', () async {
+      await ApiCacheStore.invalidateFor('http://api/posts/3/like');
+
+      await ApiCacheStore.put('http://api/posts/3', {'likeCount': 1},
+          requestedAt: ApiCacheStore.revision);
+
+      expect(ApiCacheStore.getSync('http://api/posts/3')['likeCount'], 1);
+    });
+
+    test('clearAll이 지우는 도중에 조회해도 옛 값이 되살아나지 않는다', () async {
+      const urls = ['http://api/certifications', 'http://api/festivals/1'];
+      for (final url in urls) {
+        await ApiCacheStore.put(url, []);
+      }
+
+      final clearing = ApiCacheStore.clearAll();
+      for (final url in urls) {
+        expect(ApiCacheStore.getSync(url), isNull);
+      }
+      await clearing;
+      expect(ApiCacheStore.getSync(urls.last), isNull);
+    });
+
+    test('clearAll 전에 출발한 조회의 응답은 저장하지 않는다', () async {
+      final requestedAt = ApiCacheStore.revision;
+      await ApiCacheStore.clearAll();
+
+      await ApiCacheStore.put('http://api/certifications', [],
+          requestedAt: requestedAt);
+
+      expect(ApiCacheStore.getSync('http://api/certifications'), isNull);
+    });
+  });
+
   group('E. clearAll', () {
     test('메모리와 SharedPreferences에 저장된 모든 캐시를 삭제한다', () async {
       await ApiCacheStore.put('http://api/certifications/my', [{'status': 'APPROVED'}]);

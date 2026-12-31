@@ -91,10 +91,16 @@ class FestivalTimetableState extends State<FestivalTimetable>
     super.dispose();
   }
 
-  Future<void> refresh() => _notifier.fetch();
+  Future<void> refresh() => _notifier.refresh();
 
   @override
-  Future<void> refreshSection() => refresh();
+  Future<void> refreshSection() async {
+    await refresh();
+    final refreshError = _notifier.refreshError;
+    if (!mounted || refreshError == null) return;
+    _notifier.clearRefreshError();
+    context.showErrorSnackbar(refreshError);
+  }
 
   @override
   Widget build(BuildContext context) {

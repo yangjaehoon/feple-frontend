@@ -22,6 +22,7 @@ class _FakeGeolocator extends GeolocatorPlatform with MockPlatformInterfaceMixin
   LocationPermission permission;
   int requestCount = 0;
   int positionCount = 0;
+  bool serviceEnabled = true;
 
   @override
   Future<LocationPermission> checkPermission() async => permission;
@@ -33,7 +34,7 @@ class _FakeGeolocator extends GeolocatorPlatform with MockPlatformInterfaceMixin
   }
 
   @override
-  Future<bool> isLocationServiceEnabled() async => true;
+  Future<bool> isLocationServiceEnabled() async => serviceEnabled;
 
   @override
   Future<Position> getCurrentPosition({LocationSettings? locationSettings}) async {
@@ -194,6 +195,22 @@ void main() {
       expect(find.text('perm_loc_allow'.tr()), findsOneWidget);
     });
 
+    testWidgets('기기 위치 서비스가 꺼져 있으면 버튼을 눌렀을 때만 알린다', (tester) async {
+      GeolocatorPlatform.instance = _FakeGeolocator(LocationPermission.whileInUse)
+        ..serviceEnabled = false;
+      when(() => mockService.fetchBooths(1)).thenAnswer((_) async => []);
+
+      await pump(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('booth_map_location_service_off'.tr()), findsNothing);
+
+      await tester.tap(find.byIcon(Icons.my_location_rounded));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('booth_map_location_service_off'.tr()), findsOneWidget);
+    });
+
     testWidgets('이미 허용돼 있으면 묻지 않고 내 위치를 표시한다', (tester) async {
       final geo = _FakeGeolocator(LocationPermission.whileInUse);
       GeolocatorPlatform.instance = geo;
@@ -323,7 +340,8 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: SingleChildScrollView(
-                  child: FestivalBoothMap(key: key, festivalId: 1),
+                  child: FestivalBoothMap(
+                      key: key, festivalId: 1, festivalLat: 37.5, festivalLng: 127.0),
                 ),
               ),
             ),
@@ -334,10 +352,22 @@ void main() {
       await tester.pump();
       expect(callCount, 1);
 
-      await key.currentState!.refresh();
+      final mapElement = tester.element(find.byType(GoogleMap));
+      final refreshing = key.currentState!.refresh();
+      await tester.pump();
+      await refreshing;
       await tester.pump();
 
       expect(callCount, 2);
+      // 지도를 새로 만들지 않아야 보던 위치와 확대 정도가 유지된다
+      expect(tester.element(find.byType(GoogleMap)), same(mapElement));
+
+      when(() => mockService.fetchBooths(1)).thenThrow(Exception('네트워크 오류'));
+      await key.currentState!.refreshSection();
+      await tester.pump();
+
+      expect(tester.element(find.byType(GoogleMap)), same(mapElement));
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
     });
   });
 }

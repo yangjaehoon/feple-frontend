@@ -343,7 +343,16 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
   }
 }
 
+/// 현재 글자 확대 배율 — 카드 높이가 고정이라 줄 수를 정할 때 함께 계산한다.
+double _textScaleOf(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) / 10;
+
 class _OfficialCard extends StatelessWidget {
+  /// 시각·소요 시간을 빼고도 이름이 들어갈 만큼 넓은 칸의 최소 폭(좌우 여백 제외).
+  static const double _oneLineMinWidth = 145;
+  static const double _lineHeight = 1.25;
+  static const double _subFontRatio = 9 / 11;
+
   final TimetableEntry entry;
   final Color color;
   final bool followed;
@@ -360,9 +369,9 @@ class _OfficialCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // border(1.5×2=3px) reduces content height for non-followed cards; no vertical padding
     final availH = (cardH - (followed ? 0.0 : 3.0)).clamp(0.0, double.infinity);
-    // fontSize × lineHeight(1.25) must fit availH
-    final nameFontSize = (availH / 1.25).clamp(0.0, 11.0);
-    final subFontSize = nameFontSize * (9.0 / 11.0);
+    final textScale = _textScaleOf(context);
+    // fontSize × lineHeight × 글자 확대 배율이 availH 안에 들어와야 한다
+    final nameFontSize = (availH / (_lineHeight * textScale)).clamp(0.0, 11.0);
 
     final nameColor = followed ? Colors.white : color;
     final subColor = followed ? Colors.white70 : color.withValues(alpha: 0.7);
@@ -382,52 +391,106 @@ class _OfficialCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: nameFontSize < 5.0
           ? const SizedBox.shrink()
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      entry.timeRange,
-                      style: TextStyle(color: subColor, fontSize: subFontSize, height: 1.25),
-                    ),
-                    SizedBox(width: nameFontSize > 8 ? 4 : 2),
-                    Expanded(
-                      child: Text(
-                        entry.displayName(context.isEnglish),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: nameColor,
-                          fontSize: nameFontSize,
-                          fontWeight: FontWeight.w700,
-                          height: 1.25,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    SizedBox(width: nameFontSize > 8 ? 4 : 2),
-                    Text(
-                      'duration_minutes'.tr(args: ['${entry.durationMinutes}']),
-                      style: TextStyle(color: subColor, fontSize: subFontSize, height: 1.25),
-                    ),
-                  ],
-                ),
-                if (entry.memberArtistNames.isNotEmpty && availH > nameFontSize * 1.25 + 10)
-                  Text(
-                    entry.memberDisplayNames(context.isEnglish).join(' · '),
-                    style: TextStyle(color: subColor, fontSize: subFontSize * 0.9, height: 1.2),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-              ],
+          : LayoutBuilder(
+              builder: (context, constraints) =>
+                  constraints.maxWidth >= _oneLineMinWidth * textScale
+                      ? _buildOneLine(context, availH, nameFontSize, nameColor, subColor)
+                      : _buildNameFirst(context, availH, nameFontSize, nameColor, subColor),
             ),
     );
   }
+
+  /// 시각 · 이름 · 소요 시간을 한 줄에 — 칸이 넓을 때.
+  Widget _buildOneLine(BuildContext context, double availH, double nameFontSize,
+      Color nameColor, Color subColor) {
+    final subFontSize = nameFontSize * _subFontRatio;
+    final gap = SizedBox(width: nameFontSize > 8 ? 4 : 2);
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(
+          children: [
+            _buildSubText(entry.timeRange, subFontSize, subColor),
+            gap,
+            Expanded(child: _buildName(context, nameFontSize, nameColor)),
+            gap,
+            _buildSubText('duration_minutes'.tr(args: ['${entry.durationMinutes}']),
+                subFontSize, subColor),
+          ],
+        ),
+        if (entry.memberArtistNames.isNotEmpty &&
+            availH > (nameFontSize * _lineHeight + 10) * _textScaleOf(context))
+          _buildMemberNames(context, subFontSize, subColor),
+      ],
+    );
+  }
+
+  /// 칸이 좁으면 한 줄에 다 넣을 때 이름 자리가 없어진다 — 이름 아래에 시각을 두고,
+  /// 두 줄이 안 들어가는 짧은 공연은 시작 시각만 이름 앞에 적는다.
+  Widget _buildNameFirst(BuildContext context, double availH, double nameFontSize,
+      Color nameColor, Color subColor) {
+    final subFontSize = nameFontSize * _subFontRatio;
+    final textScale = _textScaleOf(context);
+    final twoLinesH = (nameFontSize + subFontSize) * _lineHeight * textScale;
+    if (availH < twoLinesH) {
+      return Center(
+        child: Row(
+          children: [
+            _buildSubText(entry.startTime, subFontSize, subColor),
+            const SizedBox(width: 3),
+            Expanded(child: _buildName(context, nameFontSize, nameColor)),
+          ],
+        ),
+      );
+    }
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildName(context, nameFontSize, nameColor),
+        _buildSubText(entry.timeRange, subFontSize, subColor),
+        if (entry.memberArtistNames.isNotEmpty && availH > twoLinesH + 10 * textScale)
+          _buildMemberNames(context, subFontSize, subColor),
+      ],
+    );
+  }
+
+  Widget _buildName(BuildContext context, double fontSize, Color color) => Text(
+        entry.displayName(context.isEnglish),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w700,
+          height: _lineHeight,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+
+  Widget _buildSubText(String text, double fontSize, Color color) => Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color, fontSize: fontSize, height: _lineHeight),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+
+  Widget _buildMemberNames(BuildContext context, double subFontSize, Color color) =>
+      Text(
+        entry.memberDisplayNames(context.isEnglish).join(' · '),
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color, fontSize: subFontSize * 0.9, height: 1.2),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
 }
 
 class _UserCard extends StatelessWidget {
+  // 이름(11 × 1.2)과 시각(10 × 1.3) 두 줄이 들어가는 최소 높이
+  static const double _twoLinesMinH = 27;
+  static const double _paddingV = 4;
+
   final MyTimetableEntry entry;
   final double cardH;
 
@@ -435,6 +498,7 @@ class _UserCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final twoLinesH = _twoLinesMinH * _textScaleOf(context);
     return Container(
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
@@ -444,7 +508,10 @@ class _UserCard extends StatelessWidget {
           BoxShadow(color: Color(entry.colorValue).withValues(alpha: 0.4), blurRadius: 4, offset: const Offset(0, 2)),
         ],
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: 6,
+        vertical: cardH >= twoLinesH + _paddingV * 2 ? _paddingV : 0,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -459,10 +526,12 @@ class _UserCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                if (cardH > 26)
+                if (cardH >= twoLinesH)
                   Text(
                     entry.timeRange,
                     style: const TextStyle(color: Colors.white70, fontSize: AppDimens.fontSizeMini, height: 1.3),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
               ],
             ),

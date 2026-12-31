@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:feple/common/app_events.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/model/timetable_entry.dart';
 import 'package:feple/screen/main/tab/search/festival_information/timetable_notifier.dart';
 import 'package:feple/service/artist_follow_service.dart';
@@ -96,6 +98,21 @@ void main() {
     expect(notifier.followedNames, {'Artist A'});
   });
 
+  test('계정이 바뀌면 새 목록을 못 불러와도 이전 계정의 하이라이트를 지운다', () async {
+    when(() => mockDetailService.fetchTimetable(1))
+        .thenAnswer((_) async => [_entry()]);
+    when(() => mockFollowService.fetchFollowedArtistNames(42))
+        .thenAnswer((_) async => {'Artist'});
+    when(() => mockFollowService.fetchFollowedArtistNames(43))
+        .thenThrow(Exception('network'));
+    final notifier = make(userId: 42);
+    await notifier.fetch();
+
+    await notifier.updateUser(43);
+
+    expect(notifier.followedNames, isEmpty);
+  });
+
   group('fetch', () {
     test('성공 시 entries·followedNames 채워지고 isLoading false, error null', () async {
       when(() => mockDetailService.fetchTimetable(1))
@@ -162,6 +179,41 @@ void main() {
       expect(notifier.error, isNotNull);
       expect(notifier.isLoading, false);
       expect(notifier.entries, isEmpty);
+    });
+  });
+
+  group('refresh', () {
+    test('실패하면 보던 일정과 하이라이트는 유지하고 refreshError만 설정한다', () async {
+      when(() => mockDetailService.fetchTimetable(1))
+          .thenAnswer((_) async => [_entry()]);
+      when(() => mockFollowService.fetchFollowedArtistNames(42))
+          .thenAnswer((_) async => {'Artist'});
+      final notifier = make(userId: 42);
+      await notifier.fetch();
+      when(() => mockDetailService.fetchTimetable(1))
+          .thenThrow(Exception('network'));
+      when(() => mockFollowService.fetchFollowedArtistNames(42))
+          .thenThrow(Exception('network'));
+
+      await notifier.refresh();
+
+      expect(notifier.entries.length, 1);
+      expect(notifier.followedNames, {'Artist'});
+      expect(notifier.error, isNull);
+      expect(notifier.refreshError, isNotNull);
+    });
+
+    test('한 번도 불러오지 못했으면 연결 오류를 원본 예외 그대로 남긴다', () async {
+      when(() => mockDetailService.fetchTimetable(1)).thenAnswer(
+        (_) async => throw DioException.connectionError(
+            requestOptions: RequestOptions(), reason: 'offline'),
+      );
+      final notifier = make();
+
+      await notifier.refresh();
+
+      expect(isOffline(notifier.error!), true);
+      expect(notifier.isLoading, false);
     });
   });
 

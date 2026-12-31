@@ -135,6 +135,67 @@ void main() {
     });
   });
 
+  group('TimetableFullscreenGrid 좁은 칸', () {
+    // 폰에서 스테이지가 여러 개일 때와 같은 폭(칸당 약 100)
+    const stages = ['StageA', 'StageB', 'StageC', 'StageD', 'StageE', 'StageF'];
+
+    testWidgets('시각에 밀려 아티스트 이름이 사라지지 않는다', (tester) async {
+      await pump(
+        tester,
+        range: TimetableRange(
+          filtered: [_entry(artistName: '극동아시아타이거즈')],
+          stages: stages,
+          startHour: 12,
+          endHour: 16,
+        ),
+      );
+
+      expect(tester.getSize(find.text('극동아시아타이거즈')).width, greaterThan(60));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('짧은 공연도 시작 시각과 이름을 함께 보여준다', (tester) async {
+      await pump(
+        tester,
+        range: TimetableRange(
+          filtered: [_entry(artistName: '신인', endTime: '12:30')],
+          stages: stages,
+          startHour: 12,
+          endHour: 24,
+        ),
+      );
+
+      expect(find.text('신인'), findsOneWidget);
+      expect(find.text('12:00'), findsNWidgets(2)); // 시간축 + 카드
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('공연과 겹쳐 좁아진 내 일정 카드의 글자가 넘치지 않는다', (tester) async {
+      await pump(
+        tester,
+        range: TimetableRange(
+          filtered: [_entry()],
+          stages: stages,
+          startHour: 12,
+          endHour: 24,
+        ),
+        userEntries: [
+          MyTimetableEntry(
+            id: '1',
+            stageName: 'StageA',
+            label: '내 일정',
+            startTime: '12:10',
+            endTime: '13:10',
+            colorValue: 0xFF000000,
+          ),
+        ],
+      );
+
+      expect(find.text('내 일정'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('TimetableFullscreenGrid 배치', () {
     testWidgets('공연 없이 운영 항목만 있는 날도 카드가 보이고, 탭해도 오류가 없다', (tester) async {
       var tapped = false;

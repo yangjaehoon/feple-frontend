@@ -1,6 +1,7 @@
 import 'package:feple/common/app_events.dart';
 import 'package:feple/common/dart/extension/datetime_extension.dart';
 import 'package:feple/common/safe_change_notifier.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/model/timetable_entry.dart';
 import 'package:feple/service/artist_follow_service.dart';
 import 'package:feple/service/festival_timetable_fetcher.dart';
@@ -16,6 +17,11 @@ class TimetableNotifier extends SafeChangeNotifier {
   Set<String> followedNames = {};
   bool isLoading = true;
   Object? error;
+  bool _hasLoaded = false;
+
+  // refresh() 실패 시 설정 — UI가 snackbar로 표시 후 clearRefreshError() 호출 (일회성)
+  String? refreshError;
+  void clearRefreshError() => refreshError = null;
 
   List<String> dates = [];
   String? selectedDate;
@@ -53,6 +59,8 @@ class TimetableNotifier extends SafeChangeNotifier {
   Future<void> updateUser(int? newUserId) async {
     if (newUserId == userId) return;
     userId = newUserId;
+    // 새 계정의 목록을 못 불러와도 이전 계정의 팔로우 표시가 남지 않게 먼저 비운다
+    followedNames = {};
     await _refreshFollowedNames();
   }
 
@@ -65,16 +73,12 @@ class TimetableNotifier extends SafeChangeNotifier {
 
   Future<void> _refreshFollowedNames() async {
     final requestedFor = userId;
-    try {
-      final followed = await _safeFollowedNames();
-      if (requestedFor != userId) return;
-      followedNames = followed;
-      // range는 entries/selectedDate만으로 계산되므로 followedNames 변경으로
-      // 다시 만들 필요가 없다 — 하이라이트는 화면이 followedNames를 직접 본다
-      safeNotify();
-    } catch (e) {
-      debugPrint('[Timetable] follow refresh error: $e');
-    }
+    final followed = await _tryFetchFollowedNames();
+    if (followed == null || requestedFor != userId) return;
+    followedNames = followed;
+    // range는 entries/selectedDate만으로 계산되므로 followedNames 변경으로
+    // 다시 만들 필요가 없다 — 하이라이트는 화면이 followedNames를 직접 본다
+    safeNotify();
   }
 
   void _buildDates(String startDate, String endDate) {
@@ -98,19 +102,8 @@ class TimetableNotifier extends SafeChangeNotifier {
   }
 
   Future<void> fetch() async {
-    final requestedFor = userId;
     try {
-      final (list, followed) = await (
-        _festivalService.fetchTimetable(festivalId),
-        _safeFollowedNames(),
-      ).wait;
-
-      entries = list;
-      // 기다리는 사이 계정이 바뀌었으면 updateUser가 불러온 것을 쓴다
-      if (requestedFor == userId) followedNames = followed;
-      isLoading = false;
-      error = null; // _buildDates 실패로 남아있었을 수 있는 이전 에러 상태 정리
-      _cachedRange = computeTimetableRange(entries, selectedDate);
+      await _fetchAndApply();
       safeNotify();
     } catch (e) {
       debugPrint('timetable fetch error: $e');
@@ -120,13 +113,47 @@ class TimetableNotifier extends SafeChangeNotifier {
     }
   }
 
-  Future<Set<String>> _safeFollowedNames() async {
+  /// Pull-to-refresh용 — 실패해도 이미 보이는 일정은 지우지 않고, 실패 사실만
+  /// refreshError로 알려 UI가 snackbar를 띄울 수 있게 한다.
+  Future<void> refresh() async {
+    try {
+      await _fetchAndApply();
+    } catch (e) {
+      debugPrint('timetable refresh error: $e');
+      if (!_hasLoaded) {
+        error = e;
+        isLoading = false;
+      }
+      refreshError = fetchFailureText(e);
+    }
+    safeNotify();
+  }
+
+  Future<void> _fetchAndApply() async {
+    final requestedFor = userId;
+    // record의 .wait는 원본 예외를 ParallelWaitError로 감싸 연결 오류를 구분할 수 없게
+    // 한다 — 던지지 않는 팔로우 조회를 먼저 시작해 두고 차례로 기다린다
+    final followedFuture = _tryFetchFollowedNames();
+    final list = await _festivalService.fetchTimetable(festivalId);
+    final followed = await followedFuture;
+
+    entries = list;
+    // 팔로우 조회가 실패했거나 기다리는 사이 계정이 바뀌었으면 이미 가진 것을 쓴다
+    if (followed != null && requestedFor == userId) followedNames = followed;
+    isLoading = false;
+    _hasLoaded = true;
+    error = null; // _buildDates 실패로 남아있었을 수 있는 이전 에러 상태 정리
+    _cachedRange = computeTimetableRange(entries, selectedDate);
+  }
+
+  /// 팔로우 목록은 하이라이트용 부가 정보라, 실패해도 던지지 않고 null을 돌려준다.
+  Future<Set<String>?> _tryFetchFollowedNames() async {
     if (userId == null) return {};
     try {
       return await _followService.fetchFollowedArtistNames(userId!);
     } catch (e) {
       debugPrint('[Timetable] fetchFollowedArtists failed: $e');
-      return {};
+      return null;
     }
   }
 

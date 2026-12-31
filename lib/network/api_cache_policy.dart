@@ -38,6 +38,8 @@ abstract final class ApiCachePolicy {
     return _defaultTtlMs;
   }
 
+  static const exactPathMark = r'$';
+
   // 뮤테이션 URL(path) → 무효화할 캐시 URL 패턴 테이블 — 위에서부터 첫 매치 우선.
   // 유저 차단(/users/(\d+)/block)처럼 캐시된 게시글·댓글 목록도 함께
   // 무효화해야 하는 경우(차단 전 캐시가 TTL 동안 남아 차단한 유저의
@@ -50,7 +52,8 @@ abstract final class ApiCachePolicy {
     (RegExp(r'/festivals/(\d+)/like'),
         (m) => ['/festivals/${m.group(1)}/liked', '/liked-festivals']),
     (RegExp(r'/festivals/(\d+)/attending'),
-        (m) => ['/festivals/${m.group(1)}/attending']),
+        // 참석 인원은 상세 응답에 담긴다 — 타임테이블 등 하위 경로는 그대로 둔다
+        (m) => ['/festivals/${m.group(1)}/attending', '/festivals/${m.group(1)}$exactPathMark']),
     (RegExp(r'/festivals/(\d+)/artists/'),
         (m) => ['/festivals/${m.group(1)}/setlist']),
     (RegExp(r'/festivals$'), (_) => ['/festivals']),
@@ -96,7 +99,12 @@ abstract final class ApiCachePolicy {
   /// 무효화 패턴이 URL의 세그먼트 경계에서 매칭되는지 검사한다.
   /// `/posts/3`은 `/posts/3`·`/posts/3/liked`·`/posts/3?x`에는 매치되지만
   /// `/posts/30`에는 매치되지 않도록 — 단순 contains의 인접 숫자 오매치를 막는다.
+  /// [exactPathMark]로 끝나는 패턴은 하위 경로를 제외하고 그 경로에만 매치된다.
   static bool matches(String url, String pattern) {
+    if (pattern.endsWith(exactPathMark)) {
+      return _pathOf(url).endsWith(
+          pattern.substring(0, pattern.length - exactPathMark.length));
+    }
     final idx = url.indexOf(pattern);
     if (idx < 0) return false;
     final end = idx + pattern.length;

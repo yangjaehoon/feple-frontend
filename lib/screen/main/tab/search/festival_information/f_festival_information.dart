@@ -47,7 +47,11 @@ class _FestivalInformationFragmentState
 
   Future<void> _refreshPoster() async {
     try {
-      final fresh = await sl<FestivalService>().fetchById(widget.poster.id);
+      // 캐시를 먼저 받으면 참석 인원 등이 옛 값으로 되돌아간다. 캐시가 있어도 갱신
+      // 요청은 어차피 나가므로 요청 수는 같다.
+      final fresh = await withForcedRefresh(
+        () => sl<FestivalService>().fetchById(widget.poster.id),
+      );
       if (mounted) setState(() => _poster = fresh);
     } catch (e) {
       debugPrint('[FestivalInformationFragment] 최신 페스티벌 정보 갱신 실패: $e');

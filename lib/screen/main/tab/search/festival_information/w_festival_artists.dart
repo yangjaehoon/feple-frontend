@@ -48,6 +48,12 @@ class FestivalArtistsState extends State<FestivalArtists>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(_notifier.updateUser(context.watch<UserProvider>().currentUserId));
+  }
+
+  @override
   void dispose() {
     _notifier.dispose();
     super.dispose();

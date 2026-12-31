@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:feple/common/app_events.dart';
 import 'package:feple/model/festival_artist_item.dart';
 import 'package:feple/screen/main/tab/search/festival_information/festival_artists_notifier.dart';
@@ -29,6 +31,23 @@ void main() {
         festivalService: mockFestivalArtistsFetcher,
         followService: mockFollowService,
       );
+
+  test('게스트로 연 뒤 로그인하면 팔로우 표시가 채워지고, 늦게 온 게스트 조회가 지우지 않는다', () async {
+    final slow = Completer<List<FestivalArtistItem>>();
+    when(() => mockFestivalArtistsFetcher.fetchFestivalArtists(10))
+        .thenAnswer((_) => slow.future);
+    when(() => mockFollowService.fetchFollowingIds(99))
+        .thenAnswer((_) async => {2});
+
+    final notifier = make(userId: null);
+    final fetching = notifier.fetch();
+    await notifier.updateUser(99);
+    slow.complete([_artist(1, 'A'), _artist(2, 'B')]);
+    await fetching;
+
+    expect(notifier.followedIds, {2});
+    expect(notifier.artists.first.artistId, 2);
+  });
 
   group('fetch', () {
     test('팔로우한 아티스트를 앞으로 정렬', () async {

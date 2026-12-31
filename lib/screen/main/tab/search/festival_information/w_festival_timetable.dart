@@ -68,6 +68,12 @@ class FestivalTimetableState extends State<FestivalTimetable>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(_notifier.updateUser(context.watch<UserProvider>().currentUserId));
+  }
+
+  @override
   void didUpdateWidget(FestivalTimetable oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.startDate != widget.startDate || oldWidget.endDate != widget.endDate) {

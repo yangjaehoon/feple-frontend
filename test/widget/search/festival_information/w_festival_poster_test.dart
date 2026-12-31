@@ -426,13 +426,16 @@ void main() {
           fallbackLocale: const Locale('ko'),
           path: 'assets/translations',
           useOnlyLangCode: true,
-          child: CustomThemeHolder(
-            theme: CustomTheme.light,
-            changeTheme: (_) {},
-            child: MaterialApp(
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: FestivalPoster(poster: _poster(id: 1, title: '최신 제목')),
+          child: ChangeNotifierProvider<UserProvider>.value(
+            value: mockUserProvider,
+            child: CustomThemeHolder(
+              theme: CustomTheme.light,
+              changeTheme: (_) {},
+              child: MaterialApp(
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: FestivalPoster(poster: _poster(id: 1, title: '최신 제목')),
+                  ),
                 ),
               ),
             ),
@@ -495,6 +498,67 @@ void main() {
     });
   });
 
+  group('FestivalPoster 게스트로 연 뒤 로그인', () {
+    testWidgets('이미 좋아요한 페스티벌이면 좋아요를 눌러도 취소되지 않는다', (tester) async {
+      when(() => mockUserProvider.currentUserId).thenReturn(null);
+      when(() => mockFestivalService.isLiked(1)).thenAnswer((_) async => true);
+      await pump(tester, poster: _poster(id: 1));
+      expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
+
+      when(() => mockUserProvider.currentUserId).thenReturn(1);
+      await tester.tap(find.byIcon(Icons.favorite_border_rounded));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+      verifyNever(() => mockFestivalService.toggleLike(any()));
+    });
+
+    testWidgets('이미 인증한 페스티벌이면 인증 시트 대신 안내를 보여준다', (tester) async {
+      when(() => mockUserProvider.currentUserId).thenReturn(null);
+      when(() => mockCertService.getMyCertificationStatus(1)).thenAnswer(
+        (_) async =>
+            const MyCertificationStatus(status: CertStatus.approved, certId: 1),
+      );
+      await pump(tester, poster: _poster(id: 1));
+
+      when(() => mockUserProvider.currentUserId).thenReturn(1);
+      await tester.tap(find.text('action_cert'.tr()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(CertificationBottomSheet), findsNothing);
+      expect(find.text('cert_already_approved'.tr()), findsOneWidget);
+    });
+  });
+
+  testWidgets('내 인증 상태를 불러오지 못하면 인증 시트를 열지 않고 실패를 알린다', (tester) async {
+    when(() => mockCertService.getMyCertificationStatus(1))
+        .thenThrow(Exception('err'));
+    await pump(tester, poster: _poster(id: 1));
+
+    await tester.tap(find.text('action_cert'.tr()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(CertificationBottomSheet), findsNothing);
+    expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+  });
+
+  testWidgets('리뷰 시트를 닫으면 내 별점을 다시 불러온다', (tester) async {
+    await pump(tester, poster: _poster(id: 1));
+    clearInteractions(mockCertService);
+
+    await tester.tap(find.byIcon(Icons.star_outline_rounded).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    Navigator.of(tester.element(find.byType(FestivalReviewsSheet))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    verify(() => mockCertService.getMyCertificationStatus(1)).called(1);
+  });
+
   group('FestivalPoster 새로고침', () {
     testWidgets('refresh() 호출 시 좋아요/참석 상태를 다시 불러온다', (tester) async {
       var callCount = 0;
@@ -518,13 +582,16 @@ void main() {
           fallbackLocale: const Locale('ko'),
           path: 'assets/translations',
           useOnlyLangCode: true,
-          child: CustomThemeHolder(
-            theme: CustomTheme.light,
-            changeTheme: (_) {},
-            child: MaterialApp(
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: FestivalPoster(key: key, poster: _poster(id: 1)),
+          child: ChangeNotifierProvider<UserProvider>.value(
+            value: mockUserProvider,
+            child: CustomThemeHolder(
+              theme: CustomTheme.light,
+              changeTheme: (_) {},
+              child: MaterialApp(
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: FestivalPoster(key: key, poster: _poster(id: 1)),
+                  ),
                 ),
               ),
             ),

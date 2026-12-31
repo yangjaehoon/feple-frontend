@@ -20,11 +20,16 @@ class ReviewCard extends StatefulWidget {
   final AbstractThemeColors colors;
   final CertificationService certService;
 
+  /// 이 후기를 게스트로 받아 내 좋아요 여부를 모를 때만 넘긴다. 로그인한 뒤 호출하면
+  /// 내 좋아요 여부가 담긴 [review]로 이 카드가 다시 그려진 뒤 완료된다.
+  final Future<void> Function()? reloadAsMember;
+
   const ReviewCard({
     super.key,
     required this.review,
     required this.colors,
     required this.certService,
+    this.reloadAsMember,
   });
 
   @override
@@ -39,8 +44,18 @@ class _ReviewCardState extends State<ReviewCard> {
   @override
   void initState() {
     super.initState();
-    _likeCount = widget.review.likeCount;
-    _likedByMe = widget.review.likedByMe;
+    _applyReview(widget.review);
+  }
+
+  @override
+  void didUpdateWidget(ReviewCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.review, widget.review)) _applyReview(widget.review);
+  }
+
+  void _applyReview(FestivalReview review) {
+    _likeCount = review.likeCount;
+    _likedByMe = review.likedByMe;
   }
 
   // 신고할 내용(한줄 후기 글)이 있는 남의 후기에만 신고 버튼을 보인다
@@ -67,26 +82,49 @@ class _ReviewCardState extends State<ReviewCard> {
 
   Future<void> _toggleLike() async {
     if (_isSubmitting) return;
+    final wantLiked = !_likedByMe; // 다시 받아 값이 바뀌기 전, 사용자가 원한 상태
     if (!await ensureLoggedIn(context)) return;
-    if (!mounted) return;
+    if (!mounted || _isSubmitting) return;
     unawaited(HapticFeedback.lightImpact());
+    _isSubmitting = true;
+    try {
+      if (!await _syncMyLike() || !mounted) return;
+      if (_likedByMe != wantLiked) await _submitLikeToggle();
+    } finally {
+      _isSubmitting = false;
+    }
+  }
+
+  /// 서버의 좋아요는 토글이라 내 좋아요 여부를 모르고 보내면 이미 누른 좋아요가
+  /// 취소된다. 게스트로 받은 후기면 먼저 다시 받아 온다.
+  Future<bool> _syncMyLike() async {
+    final reload = widget.reloadAsMember;
+    if (reload == null) return true;
+    try {
+      await reload();
+      // 다시 받는 데 성공했을 때만 reloadAsMember가 비워진다
+      return mounted && widget.reloadAsMember == null;
+    } catch (e) {
+      debugPrint('[ReviewCard] reload error: $e');
+      if (mounted) context.showErrorSnackbar('like_failed'.tr());
+      return false;
+    }
+  }
+
+  Future<void> _submitLikeToggle() async {
     final wasLiked = _likedByMe;
     setState(() {
-      _isSubmitting = true;
       _likedByMe = !wasLiked;
       _likeCount += wasLiked ? -1 : 1;
     });
     try {
       await widget.certService.toggleReviewLike(widget.review.reviewId);
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
     } catch (e) {
       debugPrint('[ReviewCard] like toggle error: $e');
       if (!mounted) return;
       setState(() {
         _likedByMe = wasLiked;
         _likeCount += wasLiked ? 1 : -1;
-        _isSubmitting = false;
       });
       context.showErrorSnackbar('like_failed'.tr());
     }

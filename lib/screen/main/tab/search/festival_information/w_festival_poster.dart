@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../../model/festival_model.dart';
 import 'festival_poster_notifier.dart';
+import 'festival_poster_style.dart';
 import 'w_certification_bottom_sheet.dart';
 import 'w_festival_action_buttons_row.dart';
 import 'w_festival_description.dart';
@@ -43,23 +44,37 @@ class FestivalPosterState extends State<FestivalPoster>
   late final FestivalPosterNotifier _notifier;
   bool _isSheetOpen = false;
   bool _isSharing = false;
+  bool _isSubmittingCertification = false;
 
   @override
   void initState() {
     super.initState();
-    // UserProvider가 없는 컨텍스트(일부 위젯 테스트)에서는 게스트로 보지 않는다(기존 동작).
-    final userProvider = context.read<UserProvider?>();
     _notifier = FestivalPosterNotifier(
       poster: widget.poster,
       certService: sl<CertificationService>(),
       festivalService: sl<FestivalInteractionService>(),
       detailService: sl<FestivalDetailService>(),
-      isGuest: userProvider != null && userProvider.currentUserId == null,
+      userId: context.read<UserProvider>().currentUserId,
       onError: (key) {
         if (mounted) context.showErrorSnackbar(key.tr());
       },
     );
     _notifier.init();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(_notifier.updateUser(context.watch<UserProvider>().currentUserId));
+  }
+
+  /// 로그인이 필요한 동작 앞에 둔다. 방금 로그인했으면 다음 프레임의
+  /// didChangeDependencies를 기다리지 않고 notifier에 바로 알린다.
+  Future<bool> _ensureMember() async {
+    if (!await ensureLoggedIn(context)) return false;
+    if (!mounted) return false;
+    unawaited(_notifier.updateUser(context.read<UserProvider>().currentUserId));
+    return true;
   }
 
   // FestivalInformationFragment가 상세 재조회 후 새 FestivalModel로 다시
@@ -79,7 +94,7 @@ class FestivalPosterState extends State<FestivalPoster>
     super.dispose();
   }
 
-  Future<void> refresh() => _notifier.init();
+  Future<void> refresh() => _notifier.refresh();
 
   @override
   Future<void> refreshSection() => refresh();
@@ -108,9 +123,19 @@ class FestivalPosterState extends State<FestivalPoster>
   // 좋아요·참석 등 로그인이 필요한 토글 — 비로그인이면 로그인 화면으로 유도하고,
   // 로그인에 성공하면 원래 누르려던 토글을 곧바로 실행한다.
   Future<void> _withLoginAndHaptic(VoidCallback fn) async {
-    if (!await ensureLoggedIn(context)) return;
-    if (!mounted) return;
-    _withHaptic(fn);
+    if (await _ensureMember()) _withHaptic(fn);
+  }
+
+  // 누른 순간 원한 상태를 로그인 전에 정해 둔다 — 로그인하는 사이 내 상태가 도착하면
+  // 그때의 반대값은 사용자가 원한 것과 달라진다.
+  VoidCallback _likeToggle() {
+    final wanted = !_notifier.liked;
+    return () => _notifier.setLiked(wanted);
+  }
+
+  VoidCallback _attendingToggle() {
+    final wanted = !_notifier.attending;
+    return () => _notifier.setAttending(wanted);
   }
 
   // 포스터 이미지+정보를 합성한 카드 이미지와 앱 링크를 텍스트와 함께 공유한다.
@@ -161,8 +186,29 @@ class FestivalPosterState extends State<FestivalPoster>
       _openSheet(TicketLinkSheet(links: _notifier.ticketLinks));
 
   Future<void> _submitCertification() async {
-    if (!await ensureLoggedIn(context)) return;
-    if (!mounted) return;
+    if (_isSubmittingCertification) return;
+    _isSubmittingCertification = true;
+    try {
+      if (!await _ensureMember() || !mounted) return;
+      final loaded = await _notifier.ensureCertificationLoaded();
+      if (!mounted) return;
+      if (!loaded) {
+        context.showErrorSnackbar('err_fetch_data'.tr());
+        return;
+      }
+      // 방금 로그인한 계정이 이미 인증했거나 심사 중이면 제출 시트 대신 안내한다
+      final noticeKey = _notifier.certState.noticeKey;
+      if (noticeKey != null) {
+        context.showInfoSnackbar(noticeKey.tr());
+        return;
+      }
+      await _showCertificationSheet();
+    } finally {
+      _isSubmittingCertification = false;
+    }
+  }
+
+  Future<void> _showCertificationSheet() async {
     await showAppBottomSheet(
       context,
       builder: (ctx) => CertificationBottomSheet(
@@ -202,7 +248,7 @@ class FestivalPosterState extends State<FestivalPoster>
                       heroTag: widget.heroTag,
                       onKakaoMap: _openKakaoMap,
                       onToggleAttending: () =>
-                          _withLoginAndHaptic(_notifier.toggleAttending),
+                          _withLoginAndHaptic(_attendingToggle()),
                       onShowReviews: _showReviews,
                     ),
                     Padding(
@@ -215,7 +261,7 @@ class FestivalPosterState extends State<FestivalPoster>
                           certState: _notifier.certState,
                           ticketLinks: _notifier.ticketLinks,
                           onToggleLike: () =>
-                              _withLoginAndHaptic(_notifier.toggleLike),
+                              _withLoginAndHaptic(_likeToggle()),
                           onShare: _shareFestival,
                           onWeather: _showWeather,
                           onCalendar: _addToCalendar,
@@ -273,20 +319,26 @@ class FestivalPosterState extends State<FestivalPoster>
     final isEn = context.isEnglish;
     showAppBottomSheet(
       context,
-      builder: (_) => FestivalReviewsSheet(
-        festivalId: _notifier.festivalId,
-        certService: sl<CertificationService>(),
-        certState: _notifier.certState,
-        festivalTitle: _notifier.poster.displayTitle(isEn),
-        certId: _notifier.certId,
-        initialRating: _notifier.myRating,
-        initialReview: _notifier.myReview,
-        onCertTap: _submitCertification,
+      // 시트가 열린 뒤 인증 상태가 도착하거나 시트 안에서 로그인할 수 있어 구독한다
+      builder: (_) => ListenableBuilder(
+        listenable: _notifier.actionButtonsChanges,
+        builder: (_, _) => FestivalReviewsSheet(
+          festivalId: _notifier.festivalId,
+          certService: sl<CertificationService>(),
+          certState: _notifier.certState,
+          festivalTitle: _notifier.poster.displayTitle(isEn),
+          certId: _notifier.certId,
+          initialRating: _notifier.myRating,
+          initialReview: _notifier.myReview,
+          onCertTap: _submitCertification,
+        ),
       ),
     ).whenComplete(() {
       if (mounted) {
         _isSheetOpen = false;
         _notifier.loadRatingInfo();
+        // 시트에서 남긴 내 별점을 반영해야 다시 열었을 때 옛 별점이 보이지 않는다
+        if (!_notifier.isGuest) _notifier.loadMyCertificationStatus();
       }
     });
   }

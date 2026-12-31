@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/constant/timetable_colors.dart';
@@ -80,7 +82,7 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
   bool _overlapsOfficial(MyTimetableEntry entry) {
     // 종료 시각은 시작 + 소요 시간으로 구한다(자정 넘김 시 endTime을 그대로
     // 환산하면 시작보다 작아져 구간이 뒤집히므로).
-    final start = _minutesOf(entry.startTime);
+    final start = myScheduleStartMinutes(entry.startTime, _range);
     final end = start + entry.durationMinutes;
     return _range.filtered.any((official) {
       if (!official.isOps && official.stageName != entry.stageName) return false;
@@ -304,12 +306,13 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
     return widget.userEntries.map((entry) {
       final stageIndex = _stages.indexOf(entry.stageName);
       if (stageIndex < 0) return const SizedBox.shrink();
-      final rawTop = _toY(entry.startTime, pxPerMin);
       // 종료는 시작 + 소요 시간으로 구한다(자정을 넘기면 endTime이 시작보다 작다).
-      // 그리드 시작보다 이른 부분은 _toY가 상단에 고정하므로 높이에서도 빠진다.
-      final endMinutes =
-          _minutesOf(entry.startTime) + entry.durationMinutes - _startHour * 60;
-      final cardH = endMinutes * pxPerMin - rawTop;
+      // 그리드 시작보다 이른 일정은 상단에 고정하고 그 앞부분은 높이에서 뺀다.
+      final startMinutes =
+          myScheduleStartMinutes(entry.startTime, _range) - _startHour * 60;
+      final rawTop = max(0, startMinutes) * pxPerMin;
+      final cardH =
+          (startMinutes + entry.durationMinutes) * pxPerMin - rawTop;
       final colLeft = stageIndex * stageW;
       final overlaps = _overlapsOfficial(entry);
       final left = overlaps ? colLeft + stageW * 0.55 : colLeft + 3;

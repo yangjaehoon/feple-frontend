@@ -47,10 +47,6 @@ int minutesInFestivalDay(String time, int startHour) {
   return hourInFestivalDay(t.hour, startHour) * 60 + t.minute;
 }
 
-/// [startTime]에 시작해 [durationMinutes] 동안 이어지는 항목이 다 들어가는 그리드 끝 시각(시).
-int endHourCovering(String startTime, int durationMinutes, int startHour) =>
-    ((minutesInFestivalDay(startTime, startHour) + durationMinutes) / 60).ceil();
-
 /// 'HH:mm' 시각을 그리드 시작 시각(startHour) 기준 Y좌표(px)로 환산.
 /// 자정 넘김 항목은 다음날로 밀어 그리드 하단에, startHour보다 조금 이른 항목
 /// (예: 저녁 공연 페스티벌의 "게이트 오픈")은 상단(0)에 고정한다.
@@ -114,8 +110,9 @@ TimetableRange computeTimetableRange(List<TimetableEntry> entries, String? date)
   // 환산해 그리드가 다음날 시각까지 확장되게 한다.
   int endHour = startHour + 1;
   for (final e in filtered) {
-    final candidateEnd =
-        endHourCovering(e.startTime, e.durationMinutes, startHour);
+    final endMinutes =
+        minutesInFestivalDay(e.startTime, startHour) + e.durationMinutes;
+    final candidateEnd = (endMinutes / 60).ceil();
     if (candidateEnd > endHour) endHour = candidateEnd;
   }
 

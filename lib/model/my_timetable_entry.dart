@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'json_reader.dart';
 import 'timetable_entry.dart';
 
@@ -16,18 +18,36 @@ bool isValidMyScheduleTime(String startTime, String endTime) {
 bool endsNextDay(String startTime, String endTime) =>
     minutesInFestivalDay(endTime, 0) < minutesInFestivalDay(startTime, 0);
 
+/// 내 일정에서 "다음 날 새벽"으로 보는 시간대의 끝(시).
+const int _dawnEndHour = 6;
+
+/// 내 일정의 시작 시각을 [range]의 "페스티벌 하루" 기준 분으로 환산한다.
+///
+/// 공식 항목([hourInFestivalDay])은 첫 공연과의 간격으로 다음 날인지 추정하지만, 내
+/// 일정에는 "아침 6시 출발"처럼 공연과 무관한 시각도 들어온다. 그래서 새벽이거나 그리드가
+/// 이미 다음 날 그 시각까지 이어질 때만 다음 날로 보고, 나머지는 당일로 둔다.
+int myScheduleStartMinutes(String startTime, TimetableRange range) {
+  final minutes = minutesInFestivalDay(startTime, 0);
+  final hour = minutes ~/ 60;
+  if (hour >= range.startHour) return minutes;
+  final isDawn = hour < _dawnEndHour && range.startHour >= _dawnEndHour;
+  final isInsideNextDay = hour + 24 < range.endHour;
+  return isDawn || isInsideNextDay ? minutes + 24 * 60 : minutes;
+}
+
 /// 마지막 공연보다 늦게 끝나는 내 일정이 잘리지 않도록 그리드 끝을 늘린다.
-/// 하루(24시간)를 넘겨 늘리지는 않는다.
+/// 전체 화면은 스크롤 없이 높이에 맞춰 그리므로, 공연 카드가 지나치게 납작해지지 않게
+/// 다음 날 새벽까지만 늘린다. 그리드에 없는 스테이지의 일정은 보이지 않으므로 뺀다.
 TimetableRange extendRangeForMySchedule(
   TimetableRange range,
   List<MyTimetableEntry> entries,
 ) {
-  final limit = range.startHour + 24;
+  const limit = 24 + _dawnEndHour;
   var endHour = range.endHour;
-  for (final e in entries) {
-    final needed = endHourCovering(e.startTime, e.durationMinutes, range.startHour);
-    final capped = needed > limit ? limit : needed;
-    if (capped > endHour) endHour = capped;
+  for (final e in entries.where((e) => range.stages.contains(e.stageName))) {
+    final endMinutes =
+        myScheduleStartMinutes(e.startTime, range) + e.durationMinutes;
+    endHour = max(endHour, min((endMinutes / 60).ceil(), limit));
   }
   return TimetableRange(
     filtered: range.filtered,

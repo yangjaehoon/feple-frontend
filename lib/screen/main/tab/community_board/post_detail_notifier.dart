@@ -36,6 +36,11 @@ class PostDetailNotifier extends SafeChangeNotifier {
   }
 
   List<CommentDetail> comments = [];
+  // 댓글을 한 번이라도 불러왔는지 — 아직이거나 실패한 상태를 "댓글 없음"과 구분한다
+  bool commentsLoaded = false;
+  Object? commentsError;
+  int _commentsFetchId = 0;
+  late Future<bool> _latestCommentsFetch;
   bool liked = false;
   bool scraped = false;
   late int likeCount;
@@ -81,6 +86,7 @@ class PostDetailNotifier extends SafeChangeNotifier {
   }
 
   final void Function(String)? onSuccess;
+  final void Function()? onCommentPosted;
   final void Function(String)? onError;
   final void Function()? onPostDeleted;
 
@@ -89,12 +95,20 @@ class PostDetailNotifier extends SafeChangeNotifier {
   // 좋아요/스크랩 "개수"는 비계정 정보라 그대로 로드한다.
   final bool isGuest;
 
+  // 게스트로 불러온 데이터에는 내 좋아요·스크랩 여부가 없다. 화면을 연 뒤 로그인해
+  // 토글하면 그 전에 한 번 다시 불러온다([_ensurePostSynced]·[_ensureCommentsSynced]).
+  late bool _postNeedsSync = isGuest;
+  late bool _commentsNeedSync = isGuest;
+  Future<bool>? _postSync;
+  Future<bool>? _commentsSync;
+
   PostDetailNotifier({
     required this.postId,
     required int initialLikeCount,
     required int initialViewCount,
     this.isGuest = false,
     this.onSuccess,
+    this.onCommentPosted,
     this.onError,
     this.onPostDeleted,
   }) {
@@ -139,16 +153,20 @@ class PostDetailNotifier extends SafeChangeNotifier {
     }
   }
 
-  Future<bool> loadPostState() async {
+  Future<bool> loadPostState({bool asMember = false}) async {
     try {
       // 개수는 공개 정보라 항상 조회. 좋아요·스크랩 "여부"는 게스트에겐 의미가
       // 없어 건너뛰고 false로 둔다 (병렬 구조는 유지해 로그인 사용자 지연 없음).
       final countsF = _postService.fetchCounts(postId);
+      final skipMine = _postNeedsSync && !asMember;
       final likedF =
-          isGuest ? Future<bool>.value(false) : _postService.isLiked(postId);
+          skipMine ? Future<bool>.value(false) : _postService.isLiked(postId);
       final scrapedF =
-          isGuest ? Future<bool>.value(false) : _scrapService.isScraped(postId);
+          skipMine ? Future<bool>.value(false) : _scrapService.isScraped(postId);
       final (counts, isLiked, isScraped) = await (countsF, likedF, scrapedF).wait;
+      // 이 조회가 게스트 상태로 출발한 뒤 로그인 동기화가 먼저 끝났으면, 늦게 온
+      // false로 내 좋아요·스크랩 여부를 덮어쓰지 않는다
+      if (skipMine && !_postNeedsSync) return true;
       liked = isLiked;
       scraped = isScraped;
       likeCount = counts.likeCount;
@@ -161,16 +179,50 @@ class PostDetailNotifier extends SafeChangeNotifier {
     }
   }
 
-  Future<bool> fetchComments() async {
+  /// 겹쳐 불리면 가장 나중에 출발한 조회만 반영하고, 앞선 호출은 그 결과를 따른다.
+  Future<bool> fetchComments() =>
+      _latestCommentsFetch = _fetchComments(++_commentsFetchId);
+
+  Future<bool> _fetchComments(int fetchId) async {
     try {
-      comments = await _commentService.fetchPostComments(postId);
+      final fetched = await _commentService.fetchPostComments(postId);
+      if (fetchId != _commentsFetchId) return _latestCommentsFetch;
+      if (isDisposed) return false; // 반영하지 않았으므로 성공으로 알리지 않는다
+      comments = fetched;
+      commentsLoaded = true;
+      commentsError = null;
       commentsVersion.value++;
       safeNotify();
       return true;
     } catch (e) {
       debugPrint('fetchComments error: $e');
+      if (fetchId != _commentsFetchId) return _latestCommentsFetch;
+      if (isDisposed) return false;
+      commentsError = e;
+      commentsVersion.value++;
       return false;
     }
+  }
+
+  /// 토글 전에 호출한다. 다시 불러올 필요가 없으면 바로 true, 불러오지 못했으면 false
+  /// (다음 토글에서 재시도). 동시에 여러 번 불려도 한 번의 조회를 함께 기다린다.
+  Future<bool> _ensurePostSynced() async {
+    if (!_postNeedsSync) return true;
+    final synced = await (_postSync ??= loadPostState(asMember: true)
+        .whenComplete(() {
+      _postSync = null;
+    }));
+    if (synced) _postNeedsSync = false;
+    return synced;
+  }
+
+  Future<bool> _ensureCommentsSynced() async {
+    if (!_commentsNeedSync) return true;
+    final synced = await (_commentsSync ??= fetchComments().whenComplete(() {
+      _commentsSync = null;
+    }));
+    if (synced) _commentsNeedSync = false;
+    return synced;
   }
 
   Future<void> submitComment(String content, {int? parentId, bool anonymous = false}) async {
@@ -195,6 +247,7 @@ class PostDetailNotifier extends SafeChangeNotifier {
       );
       await fetchComments();
       AppEvents.postChanged.value = PostChangedEvent.specific(postId);
+      onCommentPosted?.call();
       onSuccess?.call('comment_posted');
     } on BannedWordException {
       commentError = 'comment_banned_word';
@@ -265,13 +318,12 @@ class PostDetailNotifier extends SafeChangeNotifier {
   }
 
   Future<void> deleteComment(int commentId) async {
-    // 부모 댓글을 지우면 그 답글들도 화면에서 함께 제거 — 부모 없는 답글이
-    // 고아 상태로 남아 보이는 것을 막기 위함 (다른 mutator와 달리 단일 항목이
-    // 아닌 이유). 서버 delete가 실패하면 아래 catch에서 답글까지 함께 복원됨
-    final removed = comments.where((c) => c.id == commentId || c.parentId == commentId).toList();
-    comments = comments
-        .where((c) => c.id != commentId && c.parentId != commentId)
-        .toList();
+    // 서버는 지운 댓글의 답글을 남기므로 답글은 그대로 둔다 — CommentSection이 부모
+    // 자리에 안내 문구를 대신 보여준다.
+    final index = comments.indexWhere((c) => c.id == commentId);
+    if (index == -1) return;
+    final removed = comments[index];
+    comments = [...comments]..removeAt(index);
     commentsVersion.value++;
     safeNotify();
     try {
@@ -281,9 +333,11 @@ class PostDetailNotifier extends SafeChangeNotifier {
       if (!isDisposed) {
         // 삭제 시도 전체를 스냅샷으로 되돌리면 대기 중 fetchComments()로 반영된
         // 다른 변경사항(예: 새 댓글)을 덮어쓸 수 있으므로, 삭제하려던 항목만
-        // 현재 목록에 다시 합침
-        final currentIds = comments.map((c) => c.id).toSet();
-        comments = [...comments, ...removed.where((c) => !currentIds.contains(c.id))];
+        // 현재 목록의 원래 자리에 다시 넣는다
+        if (!comments.any((c) => c.id == commentId)) {
+          comments = [...comments]
+            ..insert(index.clamp(0, comments.length), removed);
+        }
         commentsVersion.value++;
         safeNotify();
       }
@@ -299,15 +353,33 @@ class PostDetailNotifier extends SafeChangeNotifier {
   // (다른 이유로) 전체가 재빌드될 때도 최신 상태가 반영된다.
   Future<bool> toggleCommentLike(int commentId, int? userId) async {
     if (userId == null) return false;
-    if (_togglingCommentIds.contains(commentId)) return false;
-    final index = comments.indexWhere((c) => c.id == commentId);
-    if (index == -1) return false;
+    final tapped = comments.indexWhere((c) => c.id == commentId);
+    if (tapped == -1) return false;
+    // 동기화로 값이 바뀔 수 있으므로, 누른 순간 사용자가 원한 상태를 기억해 둔다
+    final wantLiked = !comments[tapped].liked;
+    if (!_togglingCommentIds.add(commentId)) return false;
+    try {
+      final neededSync = _commentsNeedSync;
+      if (!await _ensureCommentsSynced()) return false;
+      final index = comments.indexWhere((c) => c.id == commentId);
+      if (index == -1) return false;
+      if (comments[index].liked == wantLiked) return true;
+      return await _toggleCommentLikeAt(index, notifySection: neededSync);
+    } finally {
+      _togglingCommentIds.remove(commentId);
+    }
+  }
+
+  /// [notifySection]은 방금 댓글을 새로 불러온 경우에만 true — 새 데이터가 버튼의
+  /// 로컬 낙관적 상태를 덮어쓰므로 바뀐 값을 다시 내려줘야 한다.
+  Future<bool> _toggleCommentLikeAt(int index, {required bool notifySection}) async {
     final originalComment = comments[index];
-    _togglingCommentIds.add(commentId);
+    final commentId = originalComment.id;
     _replaceCommentAt(index, originalComment.copyWith(
       liked: !originalComment.liked,
       likeCount: originalComment.likeCount + (!originalComment.liked ? 1 : -1),
     ));
+    if (notifySection && !isDisposed) commentsVersion.value++;
     try {
       await _commentService.toggleCommentLike(commentId);
       return true;
@@ -320,8 +392,6 @@ class PostDetailNotifier extends SafeChangeNotifier {
       }
       debugPrint('toggleCommentLike error: $e');
       return false;
-    } finally {
-      _togglingCommentIds.remove(commentId);
     }
   }
 
@@ -330,6 +400,12 @@ class PostDetailNotifier extends SafeChangeNotifier {
     isToggling = true;
     unawaited(HapticFeedback.lightImpact());
     try {
+      final wanted = !liked; // 동기화로 liked가 바뀌기 전, 사용자가 원한 상태
+      if (!await _ensurePostSynced()) {
+        onError?.call('like_failed');
+        return;
+      }
+      if (liked == wanted) return;
       await optimisticToggle(
         liked,
         apply: (v) { liked = v; likeCount += v ? 1 : -1; },
@@ -347,6 +423,12 @@ class PostDetailNotifier extends SafeChangeNotifier {
     isScrapping = true;
     unawaited(HapticFeedback.lightImpact());
     try {
+      final wanted = !scraped; // 동기화로 scraped가 바뀌기 전, 사용자가 원한 상태
+      if (!await _ensurePostSynced()) {
+        onError?.call('scrap_failed');
+        return;
+      }
+      if (scraped == wanted) return;
       await optimisticToggle(
         scraped,
         apply: (v) { scraped = v; scrapCount += v ? 1 : -1; },

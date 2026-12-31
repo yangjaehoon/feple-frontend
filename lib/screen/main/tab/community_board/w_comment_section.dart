@@ -44,6 +44,21 @@ class CommentSection extends StatelessWidget {
     );
   }
 
+  /// 답글만 남은 스레드의 부모 자리. 삭제뿐 아니라 신고로 가려졌거나 내가 차단한
+  /// 사용자의 댓글일 수도 있어 이유를 단정하지 않는다.
+  Widget _buildUnavailableRoot(AbstractThemeColors colors) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+      child: Text(
+        'comment_unavailable'.tr(),
+        style: TextStyle(
+          color: colors.textSecondary,
+          fontSize: AppDimens.fontSizeSm,
+        ),
+      ),
+    );
+  }
+
   Widget _buildTile(CommentDetail comment, {required bool isReply}) {
     return _CommentTile(
       comment: comment,
@@ -75,21 +90,25 @@ class CommentSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    if (rootComments.isEmpty) return _buildEmpty();
+    final rootsById = {for (final root in rootComments) root.id: root};
+    // 부모가 지워졌거나 가려져도 답글은 남는다. 댓글 id는 작성순으로 커지므로 id로
+    // 정렬하면 사라진 부모도 원래 자리에 놓인다.
+    final threadIds = {...rootsById.keys, ...repliesMap.keys}.toList()..sort();
+    if (threadIds.isEmpty) return _buildEmpty();
 
     final items = <Widget>[];
-    for (
-      int commentIndex = 0;
-      commentIndex < rootComments.length;
-      commentIndex++
-    ) {
-      final root = rootComments[commentIndex];
-      if (commentIndex > 0) {
+    for (final (threadIndex, threadId) in threadIds.indexed) {
+      if (threadIndex > 0) {
         items.add(Divider(color: colors.listDivider, height: 1));
       }
-      items.add(_buildTile(root, isReply: false));
+      final root = rootsById[threadId];
+      items.add(
+        root != null
+            ? _buildTile(root, isReply: false)
+            : _buildUnavailableRoot(colors),
+      );
 
-      final replies = repliesMap[root.id] ?? [];
+      final replies = repliesMap[threadId] ?? [];
       for (final reply in replies) {
         items.add(
           Divider(

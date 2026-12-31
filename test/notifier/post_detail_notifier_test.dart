@@ -14,7 +14,7 @@ class MockPostService extends Mock implements PostService {}
 class MockCommentService extends Mock implements CommentService {}
 class MockScrapService extends Mock implements ScrapService {}
 
-CommentDetail _comment({int id = 1, int likeCount = 0, bool liked = false}) =>
+CommentDetail _comment({int id = 1, int likeCount = 0, bool liked = false, int? parentId}) =>
     CommentDetail(
       id: id,
       postId: 1,
@@ -25,6 +25,7 @@ CommentDetail _comment({int id = 1, int likeCount = 0, bool liked = false}) =>
       certified: false,
       likeCount: likeCount,
       liked: liked,
+      parentId: parentId,
     );
 
 void main() {
@@ -348,6 +349,201 @@ void main() {
       await expectLater(notifier.toggleCommentLike(1, 10), completes);
 
       expect(notifier.comments.first.liked, false);
+    });
+  });
+
+  group('게스트로 연 뒤 로그인', () {
+    late PostDetailNotifier guest;
+    final errors = <String>[];
+
+    setUp(() {
+      errors.clear();
+      guest = PostDetailNotifier(
+        postId: 1,
+        initialLikeCount: 10,
+        initialViewCount: 0,
+        isGuest: true,
+        onError: errors.add,
+      );
+      when(() => mockPostService.fetchCounts(1))
+          .thenAnswer((_) async => (likeCount: 10, scrapCount: 3));
+      when(() => mockPostService.isLiked(1)).thenAnswer((_) async => false);
+      when(() => mockScrapService.isScraped(1)).thenAnswer((_) async => false);
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) async => [_comment(id: 5)]);
+      when(() => mockPostService.toggleLike(1)).thenAnswer((_) async {});
+      when(() => mockScrapService.toggleScrap(1)).thenAnswer((_) async {});
+      when(() => mockCommentService.toggleCommentLike(5))
+          .thenAnswer((_) async {});
+    });
+
+    tearDown(() => guest.dispose());
+
+    test('이미 좋아요한 글이면 취소하지 않고 켜진 상태로 보여준다', () async {
+      when(() => mockPostService.isLiked(1)).thenAnswer((_) async => true);
+
+      await guest.toggleLike(10);
+
+      expect(guest.liked, true);
+      expect(guest.likeCount, 10);
+      verifyNever(() => mockPostService.toggleLike(1));
+    });
+
+    test('이미 스크랩한 글이면 취소하지 않는다', () async {
+      when(() => mockScrapService.isScraped(1)).thenAnswer((_) async => true);
+
+      await guest.toggleScrap(10);
+
+      expect(guest.scraped, true);
+      verifyNever(() => mockScrapService.toggleScrap(1));
+    });
+
+    test('좋아요하지 않은 글이면 좋아요하고, 다음 토글은 바로 취소한다', () async {
+      await guest.toggleLike(10);
+      expect(guest.liked, true);
+      expect(guest.likeCount, 11);
+
+      await guest.toggleLike(10);
+      expect(guest.liked, false);
+      verify(() => mockPostService.toggleLike(1)).called(2);
+      verify(() => mockPostService.isLiked(1)).called(1);
+    });
+
+    test('내 좋아요 여부를 못 불러오면 토글하지 않고 실패를 알린다', () async {
+      when(() => mockPostService.isLiked(1))
+          .thenAnswer((_) async => throw Exception('offline'));
+
+      await guest.toggleLike(10);
+
+      expect(errors, ['like_failed']);
+      verifyNever(() => mockPostService.toggleLike(1));
+    });
+
+    test('게스트로 시작한 조회가 늦게 끝나도 동기화한 좋아요를 덮어쓰지 않는다', () async {
+      final slowCounts = Completer<({int likeCount, int scrapCount})>();
+      when(() => mockPostService.fetchCounts(1))
+          .thenAnswer((_) => slowCounts.future);
+      final guestLoad = guest.loadPostState();
+
+      when(() => mockPostService.fetchCounts(1))
+          .thenAnswer((_) async => (likeCount: 10, scrapCount: 3));
+      when(() => mockPostService.isLiked(1)).thenAnswer((_) async => true);
+      await guest.toggleLike(10);
+      slowCounts.complete((likeCount: 9, scrapCount: 3));
+      await guestLoad;
+
+      expect(guest.liked, true);
+      expect(guest.likeCount, 10);
+    });
+
+    test('먼저 출발한 댓글 조회가 늦게 끝나도 최신 결과를 덮어쓰지 않는다', () async {
+      final slow = Completer<List<CommentDetail>>();
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) => slow.future);
+      final older = guest.fetchComments();
+
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) async => [_comment(id: 5, liked: true)]);
+      await guest.fetchComments();
+      slow.complete([_comment(id: 5)]);
+
+      expect(await older, true);
+      expect(guest.comments.single.liked, true);
+    });
+
+    test('댓글을 못 불러와도 글 좋아요는 된다', () async {
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) async => throw Exception('500'));
+
+      await guest.toggleLike(10);
+
+      expect(guest.liked, true);
+      verify(() => mockPostService.toggleLike(1)).called(1);
+    });
+
+    test('좋아요 동기화 중에 스크랩을 눌러도 기존 스크랩을 취소하지 않는다', () async {
+      final scraped = Completer<bool>();
+      when(() => mockScrapService.isScraped(1)).thenAnswer((_) => scraped.future);
+
+      final like = guest.toggleLike(10);
+      final scrap = guest.toggleScrap(10);
+      scraped.complete(true);
+      await Future.wait([like, scrap]);
+
+      expect(guest.liked, true);
+      expect(guest.scraped, true);
+      verifyNever(() => mockScrapService.toggleScrap(1));
+      verify(() => mockScrapService.isScraped(1)).called(1);
+    });
+
+    test('이미 채워진 댓글 하트를 누르면 좋아요를 취소한다', () async {
+      // 로그인 후 댓글 등록 등으로 회원 기준 댓글을 이미 받은 상태
+      final mine = _comment(id: 5, liked: true, likeCount: 1);
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) async => [mine]);
+      guest.comments = [mine];
+
+      expect(await guest.toggleCommentLike(5, 10), true);
+
+      expect(guest.comments.single.liked, false);
+      verify(() => mockCommentService.toggleCommentLike(5)).called(1);
+    });
+
+    test('댓글 동기화 중에 화면을 떠나면 옛 상태로 토글하지 않는다', () async {
+      final fetched = Completer<List<CommentDetail>>();
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) => fetched.future);
+      final leaving = PostDetailNotifier(
+        postId: 1,
+        initialLikeCount: 0,
+        initialViewCount: 0,
+        isGuest: true,
+      )..comments = [_comment(id: 5)];
+
+      final toggle = leaving.toggleCommentLike(5, 10);
+      leaving.dispose();
+      fetched.complete([_comment(id: 5, liked: true)]);
+
+      expect(await toggle, false);
+      verifyNever(() => mockCommentService.toggleCommentLike(5));
+    });
+
+    test('이미 좋아요한 댓글이면 취소하지 않는다', () async {
+      when(() => mockCommentService.fetchPostComments(1))
+          .thenAnswer((_) async => [_comment(id: 5, liked: true, likeCount: 1)]);
+      guest.comments = [_comment(id: 5, likeCount: 1)];
+
+      expect(await guest.toggleCommentLike(5, 10), true);
+
+      expect(guest.comments.single.liked, true);
+      verifyNever(() => mockCommentService.toggleCommentLike(5));
+    });
+  });
+
+  group('deleteComment', () {
+    final comments = [
+      _comment(id: 1),
+      _comment(id: 2, parentId: 1),
+      _comment(id: 3),
+    ];
+
+    test('답글이 달린 댓글을 지워도 답글은 남는다', () async {
+      when(() => mockCommentService.deleteComment(1)).thenAnswer((_) async {});
+      notifier.comments = comments;
+
+      await notifier.deleteComment(1);
+
+      expect(notifier.comments.map((c) => c.id), [2, 3]);
+    });
+
+    test('실패하면 원래 자리에 되돌린다', () async {
+      when(() => mockCommentService.deleteComment(1))
+          .thenAnswer((_) async => throw Exception('err'));
+      notifier.comments = comments;
+
+      await notifier.deleteComment(1);
+
+      expect(notifier.comments.map((c) => c.id), [1, 2, 3]);
     });
   });
 }

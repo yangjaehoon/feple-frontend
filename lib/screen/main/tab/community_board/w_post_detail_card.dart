@@ -6,6 +6,7 @@ import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/block_action_helper.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
 import 'package:feple/common/util/login_gate.dart';
+import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_keyboard_dismiss.dart';
 import 'package:feple/common/widget/w_write_post.dart';
 import 'package:feple/model/post_model.dart';
@@ -136,13 +137,15 @@ class _PostDetailCardState extends State<PostDetailCard> {
       initialLikeCount: widget.likeCount,
       initialViewCount: widget.viewCount,
       isGuest: userProvider != null && userProvider.currentUserId == null,
-      onSuccess: (key) {
+      onCommentPosted: () {
+        if (!mounted) return;
         _commentController.clear();
         _cancelReply();
-        if (mounted) {
-          FocusScope.of(context).unfocus();
-          context.showSuccessSnackbar(key.tr());
-        }
+        FocusScope.of(context).unfocus();
+      },
+      onSuccess: (key) {
+        if (!mounted) return;
+        context.showSuccessSnackbar(key.tr());
       },
       onError: (key) {
         if (!mounted) return;
@@ -374,50 +377,63 @@ class _PostDetailCardState extends State<PostDetailCard> {
   Widget _buildCommentArea(int? userId) {
     return ListenableBuilder(
       listenable: _notifier.commentsVersion,
-      builder: (_, _) => CommentSection(
-        rootComments: _notifier.rootComments,
-        repliesMap: _notifier.repliesMap,
-        currentUserId: userId,
-        onReport: (commentId) async {
-          if (!await ensureLoggedIn(context)) return;
-          if (!mounted) return;
-          unawaited(showReportSheet(
-            context,
-            titleKey: 'report_comment',
-            onSubmit: (reason, detail) => _reportService.submitCommentReport(
-              commentId,
-              reason,
-              detail: detail,
-            ),
-            duplicateErrorKey: 'report_comment_duplicate',
-          ));
-        },
-        onReply: _setReplyTo,
-        onToggleLike: (commentId) async {
-          if (!await ensureLoggedIn(context)) return false;
-          if (!mounted) return false;
-          // 로그인 성공 직후엔 userId가 null이었을 수 있으므로 최신값을 다시 읽는다.
-          return _notifier.toggleCommentLike(
+      builder: (_, _) => _notifier.commentsLoaded
+          ? _buildCommentSection(userId)
+          : _buildCommentPlaceholder(),
+    );
+  }
+
+  /// 아직 불러오지 못한 동안은 "첫 댓글을 달아보세요"를 띄우지 않는다.
+  Widget _buildCommentPlaceholder() {
+    final error = _notifier.commentsError;
+    if (error == null) return const SizedBox.shrink();
+    return ErrorState.network(error, onRetry: _notifier.fetchComments);
+  }
+
+  Widget _buildCommentSection(int? userId) {
+    return CommentSection(
+      rootComments: _notifier.rootComments,
+      repliesMap: _notifier.repliesMap,
+      currentUserId: userId,
+      onReport: (commentId) async {
+        if (!await ensureLoggedIn(context)) return;
+        if (!mounted) return;
+        unawaited(showReportSheet(
+          context,
+          titleKey: 'report_comment',
+          onSubmit: (reason, detail) => _reportService.submitCommentReport(
             commentId,
-            context.read<UserProvider>().currentUserId,
-          );
-        },
-        onDeleteComment: (commentId) => _notifier.deleteComment(commentId),
-        onEditComment: (commentId, currentContent) async {
-          final result = await _showEditCommentDialog(context, currentContent);
-          if (result != null && result.isNotEmpty) {
-            await _notifier.updateComment(commentId, result);
-          }
-        },
-        onAuthorTap: (authorId, nickname, profileImageUrl) =>
-            navigateToUserProfile(
-              context,
-              userId: authorId,
-              nickname: nickname,
-              profileImageUrl: profileImageUrl,
-              currentUserId: userId,
-            ),
-      ),
+            reason,
+            detail: detail,
+          ),
+          duplicateErrorKey: 'report_comment_duplicate',
+        ));
+      },
+      onReply: _setReplyTo,
+      onToggleLike: (commentId) async {
+        if (!await ensureLoggedIn(context)) return false;
+        if (!mounted) return false;
+        // 로그인 성공 직후엔 userId가 null이었을 수 있으므로 최신값을 다시 읽는다.
+        return _notifier.toggleCommentLike(
+          commentId,
+          context.read<UserProvider>().currentUserId,
+        );
+      },
+      onDeleteComment: (commentId) => _notifier.deleteComment(commentId),
+      onEditComment: (commentId, currentContent) async {
+        final result = await _showEditCommentDialog(context, currentContent);
+        if (result != null && result.isNotEmpty) {
+          await _notifier.updateComment(commentId, result);
+        }
+      },
+      onAuthorTap: (authorId, nickname, profileImageUrl) =>
+          navigateToUserProfile(
+            context,
+            userId: authorId,
+            nickname: nickname,
+            profileImageUrl: profileImageUrl,
+            currentUserId: userId,
+          ),
     );
   }
 
@@ -468,7 +484,8 @@ class _PostDetailCardState extends State<PostDetailCard> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final userId = context.read<UserProvider>().currentUserId;
+    // 이 화면에서 로그인하면 본인 글·댓글 메뉴가 바로 나타나도록 구독한다
+    final userId = context.select((UserProvider p) => p.currentUserId);
     final bool isOwn = userId != null && userId == widget.postUserId;
 
     return Scaffold(

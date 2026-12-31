@@ -14,6 +14,7 @@ import 'package:feple/screen/main/tab/search/festival_information/w_festival_boo
 import 'package:feple/screen/main/tab/search/festival_information/w_festival_poster.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_festival_setlist.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_festival_timetable.dart';
+import 'package:feple/screen/main/tab/search/w_feple_app_bar.dart';
 import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/service/artist_follow_service.dart';
 import 'package:feple/service/certification_service.dart';
@@ -213,6 +214,15 @@ void main() {
 
       verify(() => mockFestivalDataService.fetchById(1)).called(1);
     });
+  });
+
+  testWidgets('탭 밖에서 열리면 제목 줄이 상태 표시줄 아래에 놓인다', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 40);
+    addTearDown(tester.view.resetPadding);
+
+    await pump(tester, insideTab: false);
+
+    expect(tester.getTopLeft(find.byType(FepleAppBar)).dy, 40);
   });
 
   group('FestivalInformationFragment 새로고침', () {

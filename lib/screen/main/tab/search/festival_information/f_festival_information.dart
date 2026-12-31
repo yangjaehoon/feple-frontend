@@ -76,12 +76,17 @@ class _FestivalInformationFragmentState
       child: Scaffold(
         backgroundColor: colors.backgroundMain,
         resizeToAvoidBottomInset: false,
-        body: SizedBox.expand(
-          child: Stack(
-            children: [
-              _buildScrollBody(colors),
-              FepleAppBar('festival_detail'.tr(), showBackButton: true),
-            ],
+        // 탭 안에서는 탭 화면이 이미 상단 여백을 처리해 아무 효과가 없고, 링크·알림으로
+        // 열었을 때만 제목 줄을 상태 표시줄 아래로 내린다
+        body: SafeArea(
+          bottom: false,
+          child: SizedBox.expand(
+            child: Stack(
+              children: [
+                _buildScrollBody(colors),
+                FepleAppBar('festival_detail'.tr(), showBackButton: true),
+              ],
+            ),
           ),
         ),
       ),

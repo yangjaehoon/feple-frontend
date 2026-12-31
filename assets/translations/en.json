@@ -262,6 +262,7 @@
   "verify_email_resend": "Resend verification email",
   "verify_email_resend_wait": "Resend available in {}s",
   "verify_email_not_yet": "Email not verified yet.\nPlease click the link in the email and try again.",
+  "verify_email_check_failed": "We couldn't check your verification status.\nCheck your internet connection and try again shortly.",
   "verify_email_cancel": "Verify later",
   "verify_email_cancel_title": "Cancel sign up?",
   "verify_email_cancel_content": "Your account will be deleted if you leave now.\nYou can sign up again with the same email later.",

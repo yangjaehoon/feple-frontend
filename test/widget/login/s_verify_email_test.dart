@@ -116,7 +116,7 @@ void main() {
   });
 
   group('VerifyEmailScreen 인증 확인/취소', () {
-    testWidgets('인증 완료 확인 버튼을 탭하면 아직 미인증 메시지를 보여준다', (tester) async {
+    testWidgets('확인 자체가 실패하면(Firebase 미초기화) 미인증이 아니라 확인 실패로 안내한다', (tester) async {
       await pumpLoginScreen(
         tester,
         const VerifyEmailScreen(email: 'user@example.com'),
@@ -126,7 +126,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.text('verify_email_not_yet'.tr()), findsOneWidget);
+      expect(find.text('verify_email_check_failed'.tr()), findsOneWidget);
+      expect(find.text('verify_email_not_yet'.tr()), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
     });

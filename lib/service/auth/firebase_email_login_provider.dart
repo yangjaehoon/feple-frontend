@@ -13,6 +13,10 @@ class FirebaseEmailLoginProvider {
 
   final AuthTokenExchanger _tokenExchanger;
 
+  /// 인증 확인의 Firebase 호출 한 번을 기다리는 상한. 인증 화면은 진행 중인 확인이
+  /// 끝나야 닫히므로, 응답 없는 네트워크에서 사용자가 갇히지 않게 한다.
+  static const _verificationCheckTimeout = Duration(seconds: 10);
+
   Future<app.AppUser> login(String email, String password) async {
     final credential = await FirebaseAuth.instance
         .signInWithEmailAndPassword(email: email, password: password);
@@ -145,14 +149,16 @@ class FirebaseEmailLoginProvider {
     await FirebaseAuth.instance.signOut();
   }
 
+  /// 이메일 인증이 끝났으면 로그인하고, 아직이면 null을 돌려준다.
   Future<app.AppUser?> completeVerifiedLogin() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return null;
-    await user.reload();
+    await user.reload().timeout(_verificationCheckTimeout);
     final refreshed = FirebaseAuth.instance.currentUser;
     if (refreshed?.emailVerified != true) return null;
     // force: true로 최신 email_verified 클레임이 담긴 토큰 요청
-    final idToken = await requireFirebaseIdToken(refreshed, forceRefresh: true);
+    final idToken = await requireFirebaseIdToken(refreshed, forceRefresh: true)
+        .timeout(_verificationCheckTimeout);
     return _tokenExchanger.exchangeFirebaseToken(idToken);
   }
 

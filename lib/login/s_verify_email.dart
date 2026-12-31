@@ -36,7 +36,28 @@ class VerifyEmailScreen extends StatefulWidget {
   State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
 }
 
-enum _VerifyAction { verifying, canceling, changingEmail, resending }
+enum _VerifyAction {
+  verifying,
+  resending,
+  goingBack(leavesScreen: true),
+  canceling(leavesScreen: true),
+  changingEmail(leavesScreen: true);
+
+  const _VerifyAction({this.leavesScreen = false});
+
+  /// 끝나면 이 화면이 닫히는 동작 — 진행 중에는 자동 확인을 새로 시작하지 않는다.
+  final bool leavesScreen;
+}
+
+/// 인증 확인이 로그인으로 이어지지 못한 이유.
+class _CheckFailure {
+  const _CheckFailure(this.messageKey, {this.isFinal = false});
+
+  final String messageKey;
+
+  /// 다시 확인해도 결과가 같은 거부(정지·나이 제한) — 자동 확인을 멈춘다.
+  final bool isFinal;
+}
 
 class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   static const _resendCooldownSecs = 60;
@@ -50,6 +71,9 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   int _pollAttempt = 0;
   DateTime? _pollStartedAt;
   bool _completed = false;
+  bool _loginRefused = false;
+  /// 이 화면의 라우트가 닫히기 시작했는지 — 닫히는 애니메이션 동안에는 아직 mounted다.
+  bool _popped = false;
   int _cooldown = 0;
   /// 진행 중인 사용자 동작(없으면 null). 동작마다 bool을 두면 "다른 동작 진행 중"
   /// 조건을 버튼마다 나열해야 해서 하나가 빠지기 쉽다(로그인 화면 `_LoginMethod`와 같은 이유).
@@ -60,14 +84,21 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   // /auth/firebase 토큰 교환이 두 번 일어남 — 백엔드는 유저당 리프레시 토큰을
   // 1개만 유지하므로 두 응답 중 나중에 TokenStore에 저장되는 쪽이 서버가 이미
   // 무효화한 토큰일 수 있어 로그인 직후 세션이 깨질 수 있음. 이미 진행 중인 확인이
-  // 있으면 새로 호출하지 않고 이 Future에 편승(await)해 같은 결과를 공유한다 —
-  // 수동 탭이 폴링과 겹쳐도 조용히 무시되지 않고 로딩 표시 후 실제 결과를 반영한다.
-  Future<void>? _inFlightCheck;
+  // 있으면 새로 호출하지 않고 이 Future의 결과를 공유한다([_check]).
+  Future<_CheckFailure?>? _inFlightCheck;
   String? _errorMessage;
 
   bool get _busy => _action != null;
 
+  /// 이미 화면을 떠나는 중인지. 재발송·수동 확인 중에는 뒤로가기를 받아 떠날 수 있다.
+  bool get _isLeaving => _action?.leavesScreen ?? false;
+
   void _setAction(_VerifyAction? action) => setState(() => _action = action);
+
+  /// [action]을 끝낸다. 그 사이 뒤로가기가 이어받았으면 그대로 둔다.
+  void _finishAction(_VerifyAction action) {
+    if (_action == action) _setAction(null);
+  }
 
   @override
   void initState() {
@@ -110,66 +141,68 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   void _scheduleNextPoll() {
     _pollTimer?.cancel();
-    if (!mounted || _completed) return;
+    if (!mounted || _completed || _loginRefused) return;
+    if (_popped || _isLeaving) return;
     if (DateTime.now().difference(_pollStartedAt!) >= _maxPollDuration) return;
     final secs = _pollBackoffSecs[
         _pollAttempt.clamp(0, _pollBackoffSecs.length - 1)];
     _pollTimer = Timer(Duration(seconds: secs), () async {
+      // 밀어서 뒤로가는 중에 확인을 시작하면 응답이 오기 전에 화면이 닫힐 수 있다.
+      if (Navigator.of(context).userGestureInProgress) return _scheduleNextPoll();
       _pollAttempt++;
-      await _tryComplete(silent: true);
-      if (mounted) _scheduleNextPoll();
+      final failure = await _check();
+      if (!mounted) return;
+      // 아직 미인증이거나 일시적인 실패면 조용히 다음 확인을 기다린다.
+      if (failure != null && failure.isFinal) _showFailure(failure);
+      _scheduleNextPoll();
     });
   }
 
-  Future<void> _tryComplete({bool silent = false}) async {
-    // 이미 폴링 틱이 진행 중일 때 온 또 다른 폴링 틱은 기존 동작대로 건너뛴다.
-    if (_inFlightCheck != null) {
-      if (silent) return;
-      await _awaitSharedCheck(_inFlightCheck!);
-      return;
-    }
-
-    if (!silent) setState(() { _action = _VerifyAction.verifying; _errorMessage = null; });
-    final check = _completeVerification(silent: silent);
-    _inFlightCheck = check;
-    try {
-      await check;
-    } finally {
+  /// 인증을 확인하고, 끝났으면 로그인한 사용자를 넘기며 화면을 닫는다(null 반환).
+  /// 이미 진행 중인 확인이 있으면 그 결과를 함께 기다린다. 예외를 던지지 않는다.
+  Future<_CheckFailure?> _check() {
+    final inFlight = _inFlightCheck;
+    if (inFlight != null) return inFlight;
+    final check = _completeVerification().whenComplete(() {
       _inFlightCheck = null;
-      if (!silent && mounted) _setAction(null);
-    }
+      if (mounted) setState(() {});
+    });
+    // 확인하는 동안 화면이 바로 닫히지 않도록([PopScope.canPop]) 다시 그린다.
+    setState(() { _inFlightCheck = check; });
+    return check;
   }
 
-  /// 수동 탭이 진행 중인 폴링과 겹친 경우 — 새로 호출하지 않고 그 결과를 기다렸다가
-  /// 그대로 반영한다(조용히 무시되지 않도록).
-  Future<void> _awaitSharedCheck(Future<void> shared) async {
-    setState(() { _action = _VerifyAction.verifying; _errorMessage = null; });
-    await shared;
-    if (!mounted) return;
-    if (!_completed) _showNotYetVerified();
-    _setAction(null);
-  }
-
-  Future<void> _completeVerification({required bool silent}) async {
+  Future<_CheckFailure?> _completeVerification() async {
     try {
       final user = await sl<AuthService>().completeVerifiedLogin();
-      if (!mounted) return;
-      if (user == null) {
-        if (!silent) _showNotYetVerified();
-        return;
-      }
+      if (user == null) return const _CheckFailure('verify_email_not_yet');
       _completed = true;
       _pollTimer?.cancel();
-      _returnResult(AuthFlowResult.verified(user));
+      if (mounted && !_popped) _returnResult(AuthFlowResult.verified(user));
+      return null;
+    } on UserBannedException {
+      return const _CheckFailure('account_banned_message', isFinal: true);
+    } on AgeRestrictedException {
+      return const _CheckFailure('age_gate_restricted_message', isFinal: true);
     } catch (e) {
       debugPrint('[VerifyEmail] completeVerifiedLogin 실패: $e');
-      if (!silent && mounted) _showNotYetVerified();
+      return const _CheckFailure('verify_email_check_failed');
     }
   }
 
-  void _showNotYetVerified() => setState(() => _errorMessage = 'verify_email_not_yet'.tr());
+  void _showFailure(_CheckFailure failure) => setState(() {
+        if (failure.isFinal) _loginRefused = true;
+        _errorMessage = failure.messageKey.tr();
+      });
 
-  Future<void> _onVerifyTapped() => _tryComplete(silent: false);
+  Future<void> _onVerifyTapped() async {
+    if (_busy) return;
+    setState(() { _action = _VerifyAction.verifying; _errorMessage = null; });
+    final failure = await _check();
+    if (!mounted) return;
+    if (failure != null) _showFailure(failure);
+    _finishAction(_VerifyAction.verifying);
+  }
 
   /// 결과를 push한 쪽에 넘기고 이 화면만 닫는다. setUser·스택 정리를 여기서
   /// 직접 하지 않는 이유는 [AuthFlowResult] 주석 참고.
@@ -191,7 +224,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       debugPrint('[VerifyEmail] 재발송 실패: $e');
       if (mounted) context.showErrorSnackbar('unknown_error'.tr());
     } finally {
-      if (mounted) _setAction(null);
+      if (mounted) _finishAction(_VerifyAction.resending);
     }
   }
 
@@ -204,6 +237,40 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     }
   }
 
+  /// 이 화면을 떠나는 공통 흐름: 자동 확인을 멈추고, 진행 중인 확인이 있으면 끝나길
+  /// 기다린 뒤 [cleanUp]을 하고 [result]로 닫는다.
+  ///
+  /// 기다리지 않으면 토큰 교환이 화면이 닫힌 뒤 끝나 JWT만 저장되고 앱은 게스트로
+  /// 남거나, 방금 지운 계정으로 로그인된다. 기다리는 사이 인증이 끝났으면 로그인이
+  /// 우선이다 — 화면은 [_completeVerification]이 이미 닫았다.
+  Future<void> _leave(
+    _VerifyAction action, {
+    Future<void> Function()? cleanUp,
+    AuthFlowResult? result,
+  }) async {
+    if (_isLeaving) return;
+    _setAction(action);
+    _pollTimer?.cancel();
+    await _inFlightCheck;
+    if (!mounted || _completed) return;
+    try {
+      await cleanUp?.call();
+      // 정리를 기다리는 사이 딥링크·FCM 화면이 위에 올라올 수 있다 — 최상단이 아니라
+      // 이 화면을 닫는다([_returnResult]와 같은 이유).
+      // 정리 중에 사용자가 먼저 뒤로갔으면 다시 닫지 않는다.
+      if (mounted && !_popped) popRouteWithResult<AuthFlowResult?>(context, result);
+    } catch (e) {
+      debugPrint('[VerifyEmail] ${action.name} 처리 실패: $e');
+      if (!mounted) return;
+      _setAction(null);
+      _scheduleNextPoll();
+    }
+  }
+
+  /// 계정을 지우지 않고 이전 화면으로 돌아가는 안전한 경로 — "취소"/"이메일 변경"은
+  /// 계정을 삭제하는 반면, 이쪽은 나중에 다시 인증을 완료할 수 있도록 그대로 둔다.
+  Future<void> _onBack() => _leave(_VerifyAction.goingBack);
+
   Future<void> _onCancelTapped() async {
     final confirmed = await showConfirmDialog(
       context,
@@ -212,34 +279,25 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       confirmLabel: 'verify_email_cancel_confirm'.tr(),
     );
     if (!confirmed || !mounted) return;
-    _setAction(_VerifyAction.canceling);
-    try {
-      await _deleteAccountOrSignOut();
-      // 계정을 지웠거나 로그아웃했으니 인증 흐름은 여기서 끝 — 가입 폼으로
-      // 돌아갈 이유가 없으므로, 중간 화면까지 함께 닫히도록 결과를 넘긴다.
-      if (mounted) _returnResult(const AuthFlowResult.aborted());
-    } catch (e) {
-      debugPrint('[VerifyEmail] 취소 처리 실패: $e');
-    } finally {
-      if (mounted) _setAction(null);
-    }
+    // 계정을 지웠거나 로그아웃했으니 인증 흐름은 여기서 끝 — 가입 폼으로
+    // 돌아갈 이유가 없으므로, 중간 화면까지 함께 닫히도록 결과를 넘긴다.
+    await _leave(
+      _VerifyAction.canceling,
+      cleanUp: _deleteAccountOrSignOut,
+      result: const AuthFlowResult.aborted(),
+    );
   }
 
   // 이메일 오타 시: 계정 삭제 후 회원가입 화면으로 복귀 (확인 없이 바로 진행).
   // 결과 없이(null) 닫아 가입 폼이 그대로 남게 한다.
-  Future<void> _onChangeEmailTapped() async {
-    _setAction(_VerifyAction.changingEmail);
-    try {
-      await _deleteAccountOrSignOut();
-      // 삭제를 기다리는 사이 딥링크·FCM 화면이 위에 올라올 수 있다 — 최상단이 아니라
-      // 이 화면을 닫는다([_returnResult]와 같은 이유).
-      if (mounted) popRouteWithResult<AuthFlowResult?>(context, null);
-    } catch (e) {
-      debugPrint('[VerifyEmail] 이메일 변경 처리 실패: $e');
-    } finally {
-      if (mounted) _setAction(null);
-    }
-  }
+  Future<void> _onChangeEmailTapped() =>
+      _leave(_VerifyAction.changingEmail, cleanUp: _deleteAccountOrSignOut);
+
+  /// 사용자가 확인 결과를 기다리는 중 — 직접 눌렀거나, 뒤로가기가 진행 중인 확인을
+  /// 기다리는 경우.
+  bool get _isWaitingForCheck =>
+      _action == _VerifyAction.verifying ||
+      (_action == _VerifyAction.goingBack && _inFlightCheck != null);
 
   @override
   Widget build(BuildContext context) {
@@ -247,40 +305,50 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     // 세로 간격은 화면 높이에 비례(기준 iPhone 14, 844pt) — 고정값으로 한 기기에만
     // 맞추지 않도록.
     final rs = ResponsiveSize(context);
-    return Scaffold(
-      backgroundColor: colors.backgroundMain,
-      // 계정을 지우지 않고 그냥 이전 화면(가입 폼)으로 돌아가는 안전한 경로 —
-      // "취소"/"이메일 변경"은 계정을 삭제하는 반면, 이 버튼은 나중에 다시
-      // 인증을 완료할 수 있도록 미인증 계정을 그대로 둔다.
-      appBar: AuthBackAppBar(onBack: _busy ? null : () => Navigator.pop(context)),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(horizontal: 28, vertical: rs.h(20)),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const IconCircle(icon: Icons.mark_email_unread_rounded),
-                SizedBox(height: rs.h(20)),
-                _buildTextSection(colors),
-                SizedBox(height: rs.h(28)),
-                if (_errorMessage != null)
-                  CenteredErrorText(
-                    message: _errorMessage!,
-                    padding: const EdgeInsets.only(bottom: AppDimens.space16),
+    // 진행 중인 확인이 있을 때만 시스템 뒤로가기를 [_leave]로 돌린다 — 항상 막으면
+    // iOS의 밀어서 뒤로가기가 꺼지고, 계정 정리가 늦어질 때 빠져나갈 길이 없다.
+    return PopScope(
+      canPop: _inFlightCheck == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          _popped = true;
+          _pollTimer?.cancel();
+        } else {
+          _onBack();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: colors.backgroundMain,
+        appBar: AuthBackAppBar(onBack: _isLeaving ? null : _onBack),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: 28, vertical: rs.h(20)),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const IconCircle(icon: Icons.mark_email_unread_rounded),
+                  SizedBox(height: rs.h(20)),
+                  _buildTextSection(colors),
+                  SizedBox(height: rs.h(28)),
+                  if (_errorMessage != null)
+                    CenteredErrorText(
+                      message: _errorMessage!,
+                      padding: const EdgeInsets.only(bottom: AppDimens.space16),
+                    ),
+                  LoadingButton(
+                    label: 'verify_email_done_btn'.tr(),
+                    onPressed: _busy ? null : _onVerifyTapped,
+                    isLoading: _isWaitingForCheck,
+                    backgroundColor: colors.activate,
                   ),
-                LoadingButton(
-                  label: 'verify_email_done_btn'.tr(),
-                  onPressed: _busy ? null : _onVerifyTapped,
-                  isLoading: _action == _VerifyAction.verifying,
-                  backgroundColor: colors.activate,
-                ),
-                SizedBox(height: rs.h(10)),
-                _buildResendButton(colors),
-                SizedBox(height: rs.h(20)),
-                if (widget.deleteOnCancel) _buildChangeEmailRow(colors),
-                _buildCancelButton(colors),
-              ],
+                  SizedBox(height: rs.h(10)),
+                  _buildResendButton(colors),
+                  SizedBox(height: rs.h(20)),
+                  if (widget.deleteOnCancel) _buildChangeEmailRow(colors),
+                  _buildCancelButton(colors),
+                ],
+              ),
             ),
           ),
         ),

@@ -262,6 +262,7 @@
   "verify_email_resend": "인증 이메일 재발송",
   "verify_email_resend_wait": "{}초 후 재발송 가능",
   "verify_email_not_yet": "아직 이메일 인증이 완료되지 않았습니다.\n이메일의 링크를 클릭한 후 다시 시도해주세요.",
+  "verify_email_check_failed": "인증 상태를 확인하지 못했습니다.\n인터넷 연결을 확인하고 잠시 후 다시 시도해주세요.",
   "verify_email_cancel": "나중에 인증할게요",
   "verify_email_cancel_title": "회원가입을 취소할까요?",
   "verify_email_cancel_content": "지금 나가면 가입 정보가 삭제됩니다.\n나중에 동일한 이메일로 다시 가입할 수 있습니다.",

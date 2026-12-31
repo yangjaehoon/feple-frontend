@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// 로그인/회원가입 화면 하단 "로그인에 문제가 있나요? 문의하기" 링크.
+/// [promptKey]로 앞 문구를 바꿀 수 있다(나이 확인 화면은 "생년월일을 잘못 입력했나요?").
 class SupportLinkRow extends StatelessWidget {
   static const _supportUrl = 'https://open.kakao.com/o/guLhbJki';
 
-  const SupportLinkRow({super.key});
+  final String promptKey;
+
+  const SupportLinkRow({super.key, this.promptKey = 'login_trouble'});
 
   Future<void> _openSupport(BuildContext context) async {
     final uri = Uri.parse(_supportUrl);
@@ -22,7 +25,7 @@ class SupportLinkRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
-          'login_trouble'.tr(),
+          promptKey.tr(),
           style: TextStyle(color: themeColors.textSecondary, fontSize: AppDimens.fontSizeSm),
         ),
         TextButton(

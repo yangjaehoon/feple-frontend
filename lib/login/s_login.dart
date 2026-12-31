@@ -60,6 +60,9 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   String? _emailError;
   String? _passwordError;   // 빈 필드 → 빨간 테두리
   String? _authError;       // 인증 실패 → 텍스트만, 테두리 없음
+  /// 나이 제한으로 거부됐을 때만 실패 문구 바로 아래에 고객센터 링크를 붙인다.
+  /// 하단 고정 링크는 키보드가 열리면 숨겨져, 방금 거부된 사용자가 못 볼 수 있다.
+  bool _ageRestricted = false;
 
   @override
   void dispose() {
@@ -158,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
           // 이전 실패 메시지가 남아 있으면 새 시도의 결과처럼 보인다.
           onChanged: (_) {
             if (_emailError != null || _authError != null) {
-              setState(() { _emailError = null; _authError = null; });
+              setState(() { _emailError = null; _dismissAuthError(); });
             }
           },
           onSubmitted: (_) => FocusScope.of(context).nextFocus(),
@@ -176,11 +179,13 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
           errorText: _passwordError,
           onChanged: (_) {
             if (_passwordError != null || _authError != null) {
-              setState(() { _passwordError = null; _authError = null; });
+              setState(() { _passwordError = null; _dismissAuthError(); });
             }
           },
         ),
         if (_authError != null) FormErrorText(message: _authError!),
+        if (_authError != null && _ageRestricted)
+          const SupportLinkRow(promptKey: 'age_gate_wrong_date'),
       ],
     );
   }
@@ -328,7 +333,12 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   void _clearErrors() {
     _emailError = null;
     _passwordError = null;
+    _dismissAuthError();
+  }
+
+  void _dismissAuthError() {
     _authError = null;
+    _ageRestricted = false;
   }
 
   /// [userProvider]는 호출부가 async gap **전에** 캡처해 넘긴다. 토큰 교환이
@@ -464,7 +474,11 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   /// 만 14세 미만으로 계정이 이미 파기된 사용자의 재로그인 시도 — 최초 나이확인
   /// 거부와 동일한 안내 문구를 보여준다 (일반 로그인 실패와 구분).
   void _showAgeRestrictedMessage() {
-    if (mounted) setState(() => _authError = 'age_gate_restricted_message'.tr());
+    if (!mounted) return;
+    setState(() {
+      _authError = 'age_gate_restricted_message'.tr();
+      _ageRestricted = true;
+    });
   }
 
   /// 정지된 계정의 로그인 시도 — 일반 실패와 구분해 정지 사실을 알린다.

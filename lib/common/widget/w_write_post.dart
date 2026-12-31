@@ -21,7 +21,9 @@ class WritePost extends StatefulWidget {
   final Future<void> Function(PostDraft draft) onSubmit;
   final String? initialTitle;
   final String? initialContent;
-  final bool showAnonymous;
+
+  /// 기존 글 수정이면 true — 익명 여부는 바꿀 수 없고, 완료 안내는 호출한 화면이 한다
+  final bool isEditing;
   final List<String> initialImageUrls;
 
   const WritePost({
@@ -30,7 +32,7 @@ class WritePost extends StatefulWidget {
     required this.onSubmit,
     this.initialTitle,
     this.initialContent,
-    this.showAnonymous = true,
+    this.isEditing = false,
     this.initialImageUrls = const [],
   });
 
@@ -143,9 +145,9 @@ class _WritePostState extends State<WritePost> {
         anonymous: _anonymous,
         imageObjectKeys: imageObjectKeys,
       ));
-      unawaited(AppReviewService.recordPostCreated());
+      if (!widget.isEditing) unawaited(AppReviewService.recordPostCreated());
       if (!mounted) return;
-      context.showSuccessSnackbar('post_success'.tr());
+      if (!widget.isEditing) context.showSuccessSnackbar('post_success'.tr());
       Navigator.of(context).pop();
     } on BannedWordException catch (e) {
       if (!mounted) return;
@@ -396,7 +398,7 @@ class _WritePostState extends State<WritePost> {
           ),
           const SizedBox(height: AppDimens.space12),
           _buildImagePicker(colors),
-          if (widget.showAnonymous) _buildAnonymousToggle(colors),
+          if (!widget.isEditing) _buildAnonymousToggle(colors),
         ],
       ),
     );

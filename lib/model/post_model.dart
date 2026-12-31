@@ -45,6 +45,31 @@ class Post {
     this.authorLevel,
   });
 
+  /// 단건 조회 결과 [latest]로 목록 항목을 갱신한다. 단건 조회 응답은 [certified]를
+  /// 항상 false로 주므로 목록에서 받은 값을 유지한다.
+  Post updatedWith(Post latest) => Post(
+    id: latest.id,
+    title: latest.title,
+    content: latest.content,
+    boardType: latest.boardType,
+    likeCount: latest.likeCount,
+    scrapCount: latest.scrapCount,
+    commentCount: latest.commentCount,
+    nickname: latest.nickname,
+    profileImageUrl: latest.profileImageUrl,
+    imageUrls: latest.imageUrls,
+    artistId: latest.artistId,
+    boardDisplayName: latest.boardDisplayName,
+    certified: certified,
+    userRole: latest.userRole,
+    anonymous: latest.anonymous,
+    createdAt: latest.createdAt,
+    updatedAt: latest.updatedAt,
+    userId: latest.userId,
+    viewCount: latest.viewCount,
+    authorLevel: latest.authorLevel,
+  );
+
   // JSON에서 객체로 변환
   factory Post.fromJson(Map<String, dynamic> json) {
     return Post(

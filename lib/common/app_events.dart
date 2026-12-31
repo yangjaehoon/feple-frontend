@@ -12,8 +12,8 @@ class AppEvents {
   /// 아티스트 팔로우 상태 변경 시 신호
   static final artistFollowChanged = ValueNotifier<int>(0);
 
-  /// 게시글 작성/수정/삭제 시 신호.
-  /// postId == null → 전체 갱신, postId != null → 특정 게시글 변경
+  /// 게시글 작성/수정/삭제, 댓글 수 변경, 작성자 차단 시 신호.
+  /// 종류는 [PostChangedEvent]의 생성자 참고
   static final postChanged = ValueNotifier<PostChangedEvent?>(null);
 
   /// 앱이 포그라운드로 복귀할 때마다 값 증가 — 구독 측에서 refresh 트리거용.

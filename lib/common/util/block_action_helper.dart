@@ -1,5 +1,7 @@
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
+import 'package:feple/model/post_changed_event.dart';
 import 'package:feple/service/block_service.dart';
 import 'package:flutter/material.dart';
 
@@ -25,8 +27,10 @@ Future<bool> confirmAndToggleBlock(
   try {
     if (block) {
       await blockService.blockUser(userId);
+      AppEvents.postChanged.value = PostChangedEvent.authorBlocked(userId);
     } else {
       await blockService.unblockUser(userId);
+      AppEvents.postChanged.value = PostChangedEvent.authorUnblocked(userId);
     }
     if (!context.mounted) return true;
     context.showSuccessSnackbar((block ? 'block_success' : 'unblock_success').tr(args: [nickname]));

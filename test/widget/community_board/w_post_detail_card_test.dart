@@ -1,10 +1,13 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/data/preference/app_preferences.dart';
+import 'package:feple/common/data/preference/prefs.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/common/widget/w_write_post.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/login/s_login.dart';
 import 'package:feple/model/comment_detail.dart';
+import 'package:feple/model/post_model.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/community_board/w_like_comment_row.dart';
 import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
@@ -233,6 +236,37 @@ void main() {
       await tester.pump();
 
       expect(find.text('post_updated_image_refresh_failed'.tr()), findsOneWidget);
+    });
+  });
+
+  group('PostDetailCard 수정 완료 안내', () {
+    testWidgets('등록 안내 없이 수정 안내만 보여주고, 작성 횟수로 세지 않는다', (tester) async {
+      await pump(tester, postUserId: 1);
+      await AppPreferences.init();
+      await Prefs.postCreatedCount.set(0);
+      when(() => mockPostService.updatePost(
+            postId: any(named: 'postId'),
+            title: any(named: 'title'),
+            content: any(named: 'content'),
+            imageObjectKeys: any(named: 'imageObjectKeys'),
+          )).thenAnswer((_) async {});
+      when(() => mockPostService.fetchPost(10)).thenAnswer((_) async => Post(
+          id: 10, title: '제목', content: '내용', likeCount: 5, nickname: '작성자'));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('edit_post'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('done'.tr()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(WritePost), findsNothing);
+      expect(find.text('post_updated'.tr()), findsOneWidget);
+      expect(find.text('post_success'.tr()), findsNothing);
+      expect(Prefs.postCreatedCount.get(), 0);
+      await tester.pumpAndSettle();
     });
   });
 

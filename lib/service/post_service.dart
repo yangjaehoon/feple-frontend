@@ -1,9 +1,11 @@
+import 'package:dio/dio.dart' show Options;
 import 'package:feple/common/constant/board_types.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/model/post_draft.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/common/util/response_parsing.dart';
 import 'package:feple/common/constant/api_constants.dart';
+import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
 
 export 'package:feple/model/post_draft.dart';
@@ -53,6 +55,16 @@ class PostService {
   /// 게시글 단건 조회
   Future<Post> fetchPost(int postId) async {
     final response = await DioClient.dio.get('/posts/$postId');
+    return Post.fromJson(extractJsonMap(response.data));
+  }
+
+  /// 캐시로 답하지 않는 단건 조회. 오프라인이면 옛 캐시 대신 실패한다 — 이미 더 최신인
+  /// 목록 항목을 옛 값으로 되돌리지 않기 위함.
+  Future<Post> fetchLatestPost(int postId) async {
+    final response = await DioClient.dio.get(
+      '/posts/$postId',
+      options: Options(extra: const {skipCacheExtraKey: true}),
+    );
     return Post.fromJson(extractJsonMap(response.data));
   }
 

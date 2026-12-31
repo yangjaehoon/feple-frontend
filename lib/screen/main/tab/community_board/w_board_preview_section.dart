@@ -1,3 +1,4 @@
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/future_refreshable.dart';
@@ -39,6 +40,23 @@ class BoardPreviewSectionState extends State<BoardPreviewSection>
         FutureRefreshable<List<Post>, BoardPreviewSection>,
         NavigationGuard,
         RefreshableSection<BoardPreviewSection> {
+  @override
+  void initState() {
+    super.initState();
+    AppEvents.postChanged.addListener(_onPostChanged);
+  }
+
+  @override
+  void dispose() {
+    AppEvents.postChanged.removeListener(_onPostChanged);
+    super.dispose();
+  }
+
+  // 다른 화면에서 차단하거나 풀고 돌아오면 미리보기에도 반영한다
+  void _onPostChanged() {
+    if (AppEvents.postChanged.value?.authorId != null) refresh();
+  }
+
   @override
   Future<List<Post>> fetchData() => widget.fetchPosts();
 

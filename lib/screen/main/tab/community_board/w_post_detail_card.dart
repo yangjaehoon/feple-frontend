@@ -152,7 +152,7 @@ class _PostDetailCardState extends State<PostDetailCard> {
         context.showErrorSnackbar(key.tr());
       },
       onPostDeleted: () {
-        AppEvents.postChanged.value = PostChangedEvent.specific(widget.id);
+        AppEvents.postChanged.value = PostChangedEvent.deleted(widget.id);
         if (mounted) Navigator.of(context, rootNavigator: true).pop();
       },
     );
@@ -212,7 +212,7 @@ class _PostDetailCardState extends State<PostDetailCard> {
           initialTitle: _title,
           initialContent: _content,
           initialImageUrls: _imageUrls,
-          showAnonymous: false,
+          isEditing: true,
           onSubmit: (draft) async {
             final t = draft.title;
             final c = draft.content;

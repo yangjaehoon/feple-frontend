@@ -90,6 +90,9 @@ class _FestivalBoardScreenState extends State<FestivalBoardScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    for (final tab in _tabs) {
+      tab.controller.dispose();
+    }
     super.dispose();
   }
 
@@ -102,9 +105,17 @@ class _FestivalBoardScreenState extends State<FestivalBoardScreen>
     await Navigator.push(
       context,
       SlideRoute(
-        builder: (_) => WritePost(title: tab.name, onSubmit: tab.submit),
+        builder: (_) => WritePost(
+          title: tab.name,
+          onSubmit: (draft) => _submitPost(tab, draft),
+        ),
       ),
     );
+  }
+
+  Future<void> _submitPost(_BoardTab tab, PostDraft draft) async {
+    await tab.submit(draft);
+    if (mounted) unawaited(tab.controller.refresh());
   }
 
   @override
@@ -125,7 +136,6 @@ class _FestivalBoardScreenState extends State<FestivalBoardScreen>
                 (i) => _FestivalBoardTabContent(
                   key: ValueKey(i),
                   tab: _tabs[i],
-                  onPostCreated: () => _openWrite(i),
                 ),
               ),
             ),
@@ -225,12 +235,10 @@ class _FestivalBoardScreenState extends State<FestivalBoardScreen>
 
 class _FestivalBoardTabContent extends StatefulWidget {
   final _BoardTab tab;
-  final VoidCallback onPostCreated;
 
   const _FestivalBoardTabContent({
     super.key,
     required this.tab,
-    required this.onPostCreated,
   });
 
   @override
@@ -241,7 +249,7 @@ class _FestivalBoardTabContent extends StatefulWidget {
 class _FestivalBoardTabContentState extends State<_FestivalBoardTabContent>
     with AutomaticKeepAliveClientMixin, NavigationGuard, PostCursorControllerListener {
   final _scrollController = ScrollController();
-  late final _controller = PostCursorController(fetchPage: widget.tab.fetchPage);
+  PostCursorController get _controller => widget.tab.controller;
 
   @override
   bool get wantKeepAlive => true;
@@ -252,7 +260,6 @@ class _FestivalBoardTabContentState extends State<_FestivalBoardTabContent>
   @override
   void initState() {
     super.initState();
-    _controller.addListener(onPostCursorControllerChanged);
     _scrollController.addListener(_onScroll);
     _controller.load();
   }
@@ -261,8 +268,6 @@ class _FestivalBoardTabContentState extends State<_FestivalBoardTabContent>
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _controller.removeListener(onPostCursorControllerChanged);
-    _controller.dispose();
     super.dispose();
   }
 
@@ -277,7 +282,7 @@ class _FestivalBoardTabContentState extends State<_FestivalBoardTabContent>
         ),
       );
       if (!mounted) return;
-      unawaited(_controller.refresh());
+      unawaited(syncPost(post.id));
     });
   }
 
@@ -407,12 +412,14 @@ typedef _SubmitFn = Future<void> Function(PostDraft draft);
 
 class _BoardTab {
   final String name;
-  final Future<PostCursorPage> Function({int? cursor, int size}) fetchPage;
   final _SubmitFn submit;
 
-  const _BoardTab({
+  // 글쓰기 버튼은 탭 바깥(화면)에 있어, 등록 후 새로고침할 수 있게 화면이 소유한다
+  final PostCursorController controller;
+
+  _BoardTab({
     required this.name,
-    required this.fetchPage,
+    required Future<PostCursorPage> Function({int? cursor, int size}) fetchPage,
     required this.submit,
-  });
+  }) : controller = PostCursorController(fetchPage: fetchPage);
 }

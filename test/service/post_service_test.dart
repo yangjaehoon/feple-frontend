@@ -68,6 +68,14 @@ void main() {
       expect(counts.scrapCount, 3);
     });
 
+    test('fetchLatestPost는 실패해도 옛 캐시로 답하지 않는다', () async {
+      final url = '${DioClient.dio.options.baseUrl}/posts/1';
+      await ApiCacheStore.put(url, {'id': 1, 'title': '옛 글'});
+      server.enqueue(httpCode: 500);
+
+      await expectLater(service.fetchLatestPost(1), throwsA(isA<Exception>()));
+    });
+
     test('isLiked returns true', () async {
       server.enqueue(
         body: 'true',

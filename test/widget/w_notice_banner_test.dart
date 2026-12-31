@@ -44,6 +44,22 @@ void main() {
       expect(find.text('content'), findsOneWidget);
     });
 
+    // 회귀: Scaffold 바깥에 놓여 Material 조상이 없어, 문구가 기본 오류 스타일(노란 밑줄·
+    // 고정폭 글꼴)로 그려졌다 — 메인 화면은 배너를 Scaffold 위에 감싼다
+    testWidgets('Scaffold 바깥에 놓여도 문구가 오류 스타일로 그려지지 않는다', (tester) async {
+      await tester.pumpWidget(_host(
+        const NoticeBanner(message: '공지사항입니다', child: SizedBox()),
+      ));
+
+      final style = tester
+          .widget<RichText>(find.descendant(
+              of: find.text('공지사항입니다'), matching: find.byType(RichText)))
+          .text
+          .style!;
+      expect(style.decoration, isNot(TextDecoration.underline));
+      expect(style.fontFamily, isNot('monospace'));
+    });
+
     testWidgets('닫기를 누르면 배너가 사라지고 같은 문구로 다시 안 뜬다', (tester) async {
       await tester.pumpWidget(_host(
         const NoticeBanner(message: '공지', child: Text('content')),

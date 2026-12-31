@@ -32,6 +32,9 @@ class _FestivalListSwiperWidgetState extends State<FestivalListSwiperWidget>
   // 성립하므로, 오프라인에서 무한 요청 루프와 에러 스낵바 연타가 된다.
   int _autoAdvancedAtCount = -1;
 
+  // 오류·빈 목록 안내 자리의 높이
+  static const double _placeholderHeight = 160;
+
   void _onPageChanged(int newPage) {
     setState(() => _currentPage = newPage);
   }
@@ -253,17 +256,16 @@ class _FestivalListSwiperWidgetState extends State<FestivalListSwiperWidget>
 
   Widget _buildError(BuildContext context) {
     final provider = context.read<FestivalPreviewProvider>();
-    return SizedBox(
-      height: 160,
-      child: Center(
-        child: ErrorState.network(provider.error!, onRetry: provider.refresh),
-      ),
+    // 고정 높이로 감싸면 다시 시도 버튼이 잘려 안 보인다 — 최소 높이만 둔다
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _placeholderHeight),
+      child: ErrorState.network(provider.error!, onRetry: provider.refresh),
     );
   }
 
   Widget _buildEmpty(AbstractThemeColors colors) {
     return Container(
-      height: 160,
+      height: _placeholderHeight,
       alignment: Alignment.center,
       child: Column(
         mainAxisSize: MainAxisSize.min,

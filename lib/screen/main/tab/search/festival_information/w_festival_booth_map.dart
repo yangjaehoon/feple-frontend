@@ -243,8 +243,9 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
       return _buildSkeleton();
     }
     if (_hasError) {
-      return SizedBox(
-        height: ResponsiveSize(context).w(200),
+      // 고정 높이로 감싸면 다시 시도 버튼이 잘려 안 보인다 — 최소 높이만 둔다
+      return ConstrainedBox(
+        constraints: BoxConstraints(minHeight: ResponsiveSize(context).w(200)),
         child: ErrorState(message: 'load_error'.tr(), onRetry: _fetchBooths),
       );
     }

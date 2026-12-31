@@ -126,7 +126,7 @@ class _TimetableEntryDialogState extends State<TimetableEntryDialog> {
     );
   }
 
-  int _toMins(TimeOfDay t) => t.hour * 60 + t.minute;
+  bool get _isValidTime => isValidMyScheduleTime(_start.toHHmm, _end.toHHmm);
 
   MyTimetableEntry get _result => MyTimetableEntry(
     id: widget.initial.id,
@@ -159,21 +159,28 @@ class _TimetableEntryDialogState extends State<TimetableEntryDialog> {
           _buildStageDropdown(colors),
           const SizedBox(height: AppDimens.space16),
           _buildTimeRow(colors),
-          if (_labelCtrl.text.trim().isNotEmpty &&
-              _toMins(_end) <= _toMins(_start))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'timetable_invalid_time_range'.tr(),
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeXs,
-                  color: colors.error,
-                ),
-              ),
-            ),
+          _buildTimeNotice(colors),
           const SizedBox(height: AppDimens.space16),
           _buildColorPicker(colors),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTimeNotice(AbstractThemeColors colors) {
+    final (String key, Color color) notice;
+    if (!_isValidTime) {
+      notice = ('timetable_invalid_time_range', colors.error);
+    } else if (endsNextDay(_start.toHHmm, _end.toHHmm)) {
+      notice = ('timetable_ends_next_day', colors.textSecondary);
+    } else {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        notice.$1.tr(),
+        style: TextStyle(fontSize: AppDimens.fontSizeXs, color: notice.$2),
       ),
     );
   }
@@ -222,8 +229,7 @@ class _TimetableEntryDialogState extends State<TimetableEntryDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final valid =
-        _labelCtrl.text.trim().isNotEmpty && _toMins(_end) > _toMins(_start);
+    final valid = _labelCtrl.text.trim().isNotEmpty && _isValidTime;
 
     return AlertDialog.adaptive(
       backgroundColor: colors.surface,

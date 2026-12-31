@@ -118,6 +118,19 @@ void main() {
     });
   });
 
+  testWidgets('자정을 넘기는 일정은 안내와 함께 저장할 수 있다', (tester) async {
+    await _openDialog(
+      tester,
+      initial: _entry(label: '일정', startTime: '23:20', endTime: '00:20'),
+      isEditing: false,
+    );
+
+    expect(find.text('timetable_ends_next_day'.tr()), findsOneWidget);
+    expect(find.text('timetable_invalid_time_range'.tr()), findsNothing);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNotNull);
+  });
+
   group('TimetableEntryDialog 저장/취소', () {
     testWidgets('저장하면 TimetableEntrySaved로 pop된다', (tester) async {
       TimetableEntryDialogResult? captured;

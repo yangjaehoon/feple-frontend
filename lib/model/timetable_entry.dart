@@ -40,13 +40,18 @@ int hourInFestivalDay(int hour, int startHour) =>
         ? hour + 24
         : hour;
 
+/// 'HH:mm' 시각을 [startHour] 기준 "페스티벌 하루"의 분으로 환산 — 자정 넘김 항목은
+/// 24시(1440분) 이후로 이어진다.
+int minutesInFestivalDay(String time, int startHour) {
+  final t = parseHHmm(time);
+  return hourInFestivalDay(t.hour, startHour) * 60 + t.minute;
+}
+
 /// 'HH:mm' 시각을 그리드 시작 시각(startHour) 기준 Y좌표(px)로 환산.
 /// 자정 넘김 항목은 다음날로 밀어 그리드 하단에, startHour보다 조금 이른 항목
 /// (예: 저녁 공연 페스티벌의 "게이트 오픈")은 상단(0)에 고정한다.
 double timetableMinutesToY(String time, int startHour, double pxPerMin) {
-  final t = parseHHmm(time);
-  final minutes =
-      (hourInFestivalDay(t.hour, startHour) - startHour) * 60 + t.minute;
+  final minutes = minutesInFestivalDay(time, startHour) - startHour * 60;
   return (minutes < 0 ? 0 : minutes) * pxPerMin;
 }
 
@@ -105,10 +110,8 @@ TimetableRange computeTimetableRange(List<TimetableEntry> entries, String? date)
   // 환산해 그리드가 다음날 시각까지 확장되게 한다.
   int endHour = startHour + 1;
   for (final e in filtered) {
-    final start = parseHHmm(e.startTime);
-    final endMinutes = hourInFestivalDay(start.hour, startHour) * 60 +
-        start.minute +
-        e.durationMinutes;
+    final endMinutes =
+        minutesInFestivalDay(e.startTime, startHour) + e.durationMinutes;
     final candidateEnd = (endMinutes / 60).ceil();
     if (candidateEnd > endHour) endHour = candidateEnd;
   }

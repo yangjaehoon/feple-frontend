@@ -5,6 +5,7 @@ import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/model/timetable_entry.dart';
 import 'package:feple/screen/main/tab/search/festival_information/s_timetable_fullscreen.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_timetable_entry_dialog.dart';
+import 'package:feple/screen/main/tab/search/festival_information/w_timetable_fullscreen_grid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -177,6 +178,28 @@ void main() {
 
       expect(find.text('내가 만든 일정'), findsOneWidget);
     });
+  });
+
+  testWidgets('빈 칸을 탭하면 종료 시각이 누른 시각의 1시간 뒤로 채워진다', (tester) async {
+    await pump(tester, entries: [
+      _entry(startTime: '17:00', endTime: '18:00'),
+      _entry(id: 2, startTime: '21:00', endTime: '22:00'),
+    ]);
+
+    // 17~22시 그리드의 가운데(19시대) 빈 칸 — 10분 눈금선 위가 아닌 곳을 누른다
+    final line19h30 = tester.getCenter(find.text('19:00')).dy +
+        (tester.getCenter(find.text('20:00')).dy -
+                tester.getCenter(find.text('19:00')).dy) /
+            2;
+    final centerX = tester.getCenter(find.byType(TimetableFullscreenGrid)).dx;
+    await tester.tapAt(Offset(centerX, line19h30 + 20));
+    await tester.pumpAndSettle();
+
+    final initial = tester
+        .widget<TimetableEntryDialog>(find.byType(TimetableEntryDialog))
+        .initial;
+    expect(initial.startTime, '19:30');
+    expect(initial.durationMinutes, 60);
   });
 
   group('TimetableFullscreenScreen 내 일정 수정/삭제', () {

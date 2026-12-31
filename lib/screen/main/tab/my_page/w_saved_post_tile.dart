@@ -1,8 +1,7 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
-import 'package:feple/common/util/app_route.dart';
 import 'package:feple/model/post_model.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
 import 'package:feple/screen/main/tab/community_board/w_post_stat_row.dart';
 import 'package:flutter/material.dart';
 
@@ -49,12 +48,7 @@ class SavedPostTile extends StatelessWidget {
   }
 
   Future<void> _openDetail(BuildContext context) async {
-    await Navigator.of(context, rootNavigator: true).push(
-      SlideRoute(
-        builder: (_) =>
-            PostDetailCard.fromPost(boardName: post.boardDisplayName, post: post),
-      ),
-    );
+    await openPostDetail(context, boardName: post.boardDisplayName, post: post);
     onReturn();
   }
 }

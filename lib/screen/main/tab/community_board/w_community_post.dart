@@ -11,16 +11,13 @@ import 'package:feple/common/util/login_gate.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/post_cursor_controller_listener.dart';
 import 'package:feple/common/util/write_post_submit_handler.dart';
-import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_keyboard_dismiss.dart';
-import 'package:feple/common/widget/w_refreshable_center.dart';
 import 'package:flutter/material.dart';
 import 'package:feple/screen/main/tab/community_board/board_search_controller.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_list_tile.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
+import 'package:feple/screen/main/tab/community_board/w_post_list_view.dart';
 import 'package:feple/screen/main/tab/community_board/w_post_skeleton_list.dart';
-import 'package:feple/screen/main/tab/my_page/user_profile_navigation.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/service/post_service.dart';
 import 'package:feple/model/post_changed_event.dart';
@@ -130,12 +127,7 @@ class _CommunityPostState extends State<CommunityPost>
 
   Future<void> _openPost(Post post) async {
     await guardedNavigate(() async {
-      await Navigator.of(context, rootNavigator: true).push(
-        SlideRoute(
-          builder: (_) =>
-              PostDetailCard.fromPost(boardName: widget.boardName, post: post),
-        ),
-      );
+      await openPostDetail(context, boardName: widget.boardName, post: post);
       if (!mounted) return;
       // 여기서 _controller.refresh()를 부르지 말 것 — 1페이지만 받아 통째로 덮어쓰므로
       // 무한스크롤로 쌓아둔 페이지와 스크롤 위치가 날아간다.
@@ -160,20 +152,17 @@ class _CommunityPostState extends State<CommunityPost>
     }
     final searchError = _search.error;
     if (searchError != null) {
-      return RefreshableCenter(
-        child: ErrorState.network(searchError, onRetry: _search.retry),
-      );
+      return ErrorState.network(searchError, onRetry: _search.retry);
     }
     if (_search.isActive) {
       return _buildSearchResults(colors);
     }
-    if (_controller.hasError) {
-      return ErrorState.network(_controller.error!, onRetry: _controller.load);
-    }
-    if (_controller.posts.isEmpty) {
-      return _buildEmptyState(colors);
-    }
-    return _buildPostListView(colors);
+    return PagedPostListView(
+      controller: _controller,
+      scrollController: _scrollController,
+      onOpenPost: _openPost,
+      emptyState: _buildEmptyState(colors),
+    );
   }
 
   Widget _buildSearchResults(AbstractThemeColors colors) {
@@ -189,90 +178,35 @@ class _CommunityPostState extends State<CommunityPost>
         ),
       );
     }
-    return _buildPostTileList(
-      colors,
-      displayPosts,
+    return PostListView(
+      posts: displayPosts,
+      onOpenPost: _openPost,
       highlightKeyword: _searchController.text.trim(),
     );
   }
 
   Widget _buildEmptyState(AbstractThemeColors colors) {
-    return RefreshableCenter(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.chat_bubble_outline_rounded,
-              size: 48,
-              color: colors.textSecondary.withValues(alpha: 0.3),
-            ),
-            const SizedBox(height: AppDimens.space12),
-            Text(
-              'be_first_to_discuss'.tr(args: [widget.boardName]),
-              style: TextStyle(
-                fontSize: AppDimens.fontSizeMd,
-                color: colors.textSecondary,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPostListView(AbstractThemeColors colors) {
-    return _buildPostTileList(
-      colors,
-      _controller.posts,
-      animate: true,
-      scrollController: _scrollController,
-      showLoadingMore: _controller.isLoadingMore,
-    );
-  }
-
-  /// 검색 결과 목록과 일반 게시글 목록이 공유하는 ListView 빌더 —
-  /// highlightKeyword 유무·AnimatedListItem 래핑·무한스크롤 "더 보기" 표시만 다름.
-  Widget _buildPostTileList(
-    AbstractThemeColors colors,
-    List<Post> posts, {
-    String? highlightKeyword,
-    bool animate = false,
-    ScrollController? scrollController,
-    bool showLoadingMore = false,
-  }) {
-    return ListView.separated(
-      controller: scrollController,
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: AppDimens.scrollPaddingBottomLarge),
-      itemCount: posts.length + (showLoadingMore ? 1 : 0),
-      itemBuilder: (context, index) {
-        if (index == posts.length) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Center(
-              child: CircularProgressIndicator(color: colors.activate),
-            ),
-          );
-        }
-        final post = posts[index];
-        final tile = PostListTile(
-          post: post,
-          highlightKeyword: highlightKeyword,
-          onTap: () => _openPost(post),
-          onAuthorTap: () => navigateToPostAuthor(
-            context,
-            userId: post.userId,
-            nickname: post.nickname,
-            profileImageUrl: post.profileImageUrl,
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.chat_bubble_outline_rounded,
+            size: 48,
+            color: colors.textSecondary.withValues(alpha: 0.3),
           ),
-        );
-        return animate ? AnimatedListItem(index: index, child: tile) : tile;
-      },
-      separatorBuilder: (_, _) =>
-          Divider(thickness: 1, color: colors.listDivider),
+          const SizedBox(height: AppDimens.space12),
+          Text(
+            'be_first_to_discuss'.tr(args: [widget.boardName]),
+            style: TextStyle(
+              fontSize: AppDimens.fontSizeMd,
+              color: colors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:feple/common/app_events.dart';
 import 'package:feple/common/constant/board_types.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
+import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/login/s_login.dart';
 import 'package:feple/model/post_changed_event.dart';
@@ -165,6 +166,27 @@ void main() {
 
       expect(find.byType(FilledButton), findsOneWidget);
       await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('복구된글'), findsOneWidget);
+    });
+
+    testWidgets('로드 실패 화면을 당기면 다시 불러온다', (tester) async {
+      var callCount = 0;
+      when(() => mockPostService.fetchPostsPage(
+            BoardTypes.free,
+            cursor: any(named: 'cursor'),
+            size: any(named: 'size'),
+            sort: any(named: 'sort'),
+          )).thenAnswer((_) async {
+        callCount++;
+        if (callCount == 1) throw Exception('네트워크 오류');
+        return PostCursorPage(content: [_post(title: '복구된글')], hasNext: false);
+      });
+
+      await _pump(tester, boardType: BoardTypes.free, boardName: '자유 게시판');
+      await tester.pumpAndSettle();
+      await tester.fling(find.byType(ErrorState), const Offset(0, 1200), 2000);
       await tester.pumpAndSettle();
 
       expect(find.text('복구된글'), findsOneWidget);

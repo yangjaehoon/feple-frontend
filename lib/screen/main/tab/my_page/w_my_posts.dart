@@ -2,7 +2,6 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/post_cursor_controller.dart';
 import 'package:feple/common/util/post_cursor_controller_listener.dart';
-import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
 import 'package:feple/common/widget/w_list_row_skeleton.dart';
@@ -11,7 +10,7 @@ import 'package:feple/common/widget/w_refreshable_center.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/post_model.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
 import 'package:feple/screen/main/tab/community_board/w_post_stat_row.dart';
 import 'package:feple/screen/main/tab/my_page/w_status_badge.dart';
 import 'package:feple/service/user_activity_service.dart';
@@ -175,14 +174,7 @@ class _MyPostsViewState extends State<MyPostsView>
   }
 
   Future<void> _openPost(BuildContext context, Post post) async {
-    await Navigator.of(context, rootNavigator: true).push(
-      SlideRoute(
-        builder: (_) => PostDetailCard.fromPost(
-          boardName: post.boardDisplayName,
-          post: post,
-        ),
-      ),
-    );
+    await openPostDetail(context, boardName: post.boardDisplayName, post: post);
     if (mounted) unawaited(syncPost(post.id));
   }
 }

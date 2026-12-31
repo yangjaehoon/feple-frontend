@@ -47,27 +47,35 @@ class Post {
 
   /// 단건 조회 결과 [latest]로 목록 항목을 갱신한다. 단건 조회 응답은 [certified]를
   /// 항상 false로 주므로 목록에서 받은 값을 유지한다.
-  Post updatedWith(Post latest) => Post(
-    id: latest.id,
-    title: latest.title,
-    content: latest.content,
-    boardType: latest.boardType,
-    likeCount: latest.likeCount,
-    scrapCount: latest.scrapCount,
-    commentCount: latest.commentCount,
-    nickname: latest.nickname,
-    profileImageUrl: latest.profileImageUrl,
-    imageUrls: latest.imageUrls,
-    artistId: latest.artistId,
-    boardDisplayName: latest.boardDisplayName,
-    certified: certified,
-    userRole: latest.userRole,
-    anonymous: latest.anonymous,
-    createdAt: latest.createdAt,
-    updatedAt: latest.updatedAt,
-    userId: latest.userId,
-    viewCount: latest.viewCount,
-    authorLevel: latest.authorLevel,
+  Post updatedWith(Post latest) => latest.copyWith(certified: certified);
+
+  Post copyWith({
+    String? title,
+    String? content,
+    List<String>? imageUrls,
+    bool? certified,
+    DateTime? updatedAt,
+  }) => Post(
+    id: id,
+    title: title ?? this.title,
+    content: content ?? this.content,
+    boardType: boardType,
+    likeCount: likeCount,
+    scrapCount: scrapCount,
+    commentCount: commentCount,
+    nickname: nickname,
+    profileImageUrl: profileImageUrl,
+    imageUrls: imageUrls ?? this.imageUrls,
+    artistId: artistId,
+    boardDisplayName: boardDisplayName,
+    certified: certified ?? this.certified,
+    userRole: userRole,
+    anonymous: anonymous,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    userId: userId,
+    viewCount: viewCount,
+    authorLevel: authorLevel,
   );
 
   // JSON에서 객체로 변환

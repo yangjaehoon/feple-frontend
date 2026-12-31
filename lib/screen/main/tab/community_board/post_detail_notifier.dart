@@ -263,6 +263,26 @@ class PostDetailNotifier extends SafeChangeNotifier {
     }
   }
 
+  /// 글을 수정하고 서버가 저장한 이미지 주소를 돌려준다. 수정 실패는 예외로 알리고
+  /// (작성 화면이 처리한다), 수정은 됐지만 다시 조회하지 못했으면 null을 돌려준다.
+  Future<List<String>?> updatePost(PostDraft draft) async {
+    await _postService.updatePost(
+      postId: postId,
+      title: draft.title,
+      content: draft.content,
+      imageObjectKeys: draft.imageObjectKeys,
+    );
+    AppEvents.postChanged.value = PostChangedEvent.specific(postId);
+    // 수정 응답에는 본문이 없고, 새로 올린 이미지는 주소가 아닌 S3 key만 알고 있어
+    // 그대로 화면에 쓰면 깨져 보인다 — 다시 조회해 서버가 준 값을 쓴다
+    try {
+      return (await _postService.fetchPost(postId)).imageUrls;
+    } catch (e) {
+      debugPrint('post refetch after update error: $e');
+      return null;
+    }
+  }
+
   Future<void> deletePost() async {
     try {
       await _postService.deletePost(postId);

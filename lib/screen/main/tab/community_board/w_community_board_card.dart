@@ -6,7 +6,7 @@ import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_write_post.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/screen/main/tab/community_board/w_board_preview_card.dart';
-import 'package:feple/screen/main/tab/community_board/w_post_detail_card.dart';
+import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
 import 'package:feple/screen/main/tab/community_board/w_community_post.dart';
 import 'package:feple/common/app_events.dart';
 import 'package:feple/injection.dart';
@@ -106,14 +106,9 @@ class CommunityBoardCardState extends State<CommunityBoardCard>
       // 복귀 시 refresh()를 부르지 말 것 — FutureRefreshable.refresh()는 future를
       // 교체해 AsyncContentBuilder가 waiting 상태로 돌아가므로, 글을 열었다 닫을
       // 때마다 목록이 스켈레톤으로 깜빡인다(게다가 SWR 캐시까지 우회한다).
-      onPostTap: (context, post) => guardedNavigate(() => Navigator.of(context, rootNavigator: true).push(
-        SlideRoute(
-          builder: (_) => PostDetailCard.fromPost(
-            boardName: widget.boardName,
-            post: post,
-          ),
-        ),
-      )),
+      onPostTap: (context, post) => guardedNavigate(
+        () => openPostDetail(context, boardName: widget.boardName, post: post),
+      ),
       onRetry: refresh,
       onWriteTap: widget.showWriteButton ? _handleWriteTap : null,
     );

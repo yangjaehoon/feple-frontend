@@ -2,6 +2,7 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/constant/timetable_colors.dart';
 import 'package:feple/common/dart/extension/time_of_day_extension.dart';
+import 'package:feple/common/widget/w_date_tab_bar.dart';
 import 'package:feple/model/timetable_entry.dart';
 import 'package:feple/screen/main/tab/search/festival_information/my_timetable_store.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_timetable_entry_dialog.dart';
@@ -60,6 +61,11 @@ class _TimetableFullscreenScreenState extends State<TimetableFullscreenScreen> {
 
   List<MyTimetableEntry> get _currentUserEntries =>
       _userEntriesMap[_selectedDate ?? ''] ?? [];
+
+  void _selectDate(String? date) => setState(() {
+        _selectedDate = date;
+        _range = computeTimetableRange(widget.entries, date);
+      });
 
   int _nextColor() {
     final color = kUserScheduleColors[_colorCursor % kUserScheduleColors.length];
@@ -203,40 +209,12 @@ class _TimetableFullscreenScreenState extends State<TimetableFullscreenScreen> {
         ],
       );
     }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return DateTabBar(
+      dates: widget.dates,
+      selectedDate: _selectedDate,
+      onDateSelected: _selectDate,
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: widget.dates.map((date) {
-          final selected = _selectedDate == date;
-          return GestureDetector(
-            onTap: () => setState(() {
-              _selectedDate = date;
-              _range = computeTimetableRange(widget.entries, _selectedDate);
-            }),
-            child: AnimatedContainer(
-              duration: AppDimens.animXFast,
-              margin: const EdgeInsets.only(right: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: selected ? colors.activate : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppDimens.cardRadius),
-                border: Border.all(
-                  color: selected ? colors.activate : colors.listDivider,
-                ),
-              ),
-              child: Text(
-                date,
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeXs,
-                  fontWeight: FontWeight.w600,
-                  color: selected ? Theme.of(context).colorScheme.onPrimary : colors.textTitle,
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+      labelBuilder: (date) => date,
     );
   }
 

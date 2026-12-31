@@ -121,7 +121,7 @@ class FestivalTimetableState extends State<FestivalTimetable>
                 dates: _notifier.dates,
                 selectedDate: _notifier.selectedDate,
                 onDateSelected: _notifier.selectDate,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                 labelBuilder: (d) => d,
               ),
             _buildBody(colors),

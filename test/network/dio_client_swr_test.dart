@@ -74,6 +74,33 @@ void main() {
     expect(server.requestCount - before, 2);
   });
 
+  group('skipCache 플래그', () {
+    Options skipCache() => Options(extra: {skipCacheExtraKey: true});
+
+    test('캐시가 있어도 서버에 묻고, 응답을 저장하지 않는다', () async {
+      final url = '${DioClient.dio.options.baseUrl}/skip-a';
+      await ApiCacheStore.put(url, {'v': 1});
+      server.enqueue(body: '{"v":2}', headers: jsonHeaders());
+
+      final response =
+          await DioClient.dio.get('/skip-a', options: skipCache());
+
+      expect(response.data['v'], 2);
+      expect(ApiCacheStore.getSync(url)['v'], 1);
+    });
+
+    test('서버에 닿지 못하면 캐시로 폴백하지 않고 실패한다', () async {
+      // 아무도 듣지 않는 포트 — 연결이 거부된다
+      const url = 'http://127.0.0.1:1/skip-b';
+      await ApiCacheStore.put(url, {'v': 1});
+
+      await expectLater(
+        DioClient.dio.get(url, options: skipCache()),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
   test('withCancelScope의 취소된 토큰이 인터셉터를 통해 요청에 부착된다', () async {
     final token = CancelToken()..cancel('disposed');
 

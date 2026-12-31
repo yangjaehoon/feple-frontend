@@ -83,6 +83,19 @@ void main() {
     });
   });
 
+  test('게스트로 연 뒤 로그인하면 팔로우 하이라이트가 채워진다', () async {
+    when(() => mockDetailService.fetchTimetable(1))
+        .thenAnswer((_) async => [_entry()]);
+    when(() => mockFollowService.fetchFollowedArtistNames(42))
+        .thenAnswer((_) async => {'Artist A'});
+
+    final notifier = make(userId: null);
+    await notifier.fetch();
+    await notifier.updateUser(42);
+
+    expect(notifier.followedNames, {'Artist A'});
+  });
+
   group('fetch', () {
     test('성공 시 entries·followedNames 채워지고 isLoading false, error null', () async {
       when(() => mockDetailService.fetchTimetable(1))

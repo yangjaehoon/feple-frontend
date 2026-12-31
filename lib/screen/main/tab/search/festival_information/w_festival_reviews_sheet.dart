@@ -7,6 +7,8 @@ import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_list_row_skeleton.dart';
 import 'package:feple/model/poster_cert_state.dart';
 import 'package:feple/model/festival_review.dart';
+import 'package:feple/model/festival_review_page.dart';
+import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/my_page/w_rating_sheet.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_review_card.dart';
 import 'package:feple/screen/main/tab/search/festival_information/w_reviews_empty_state.dart';
@@ -14,6 +16,7 @@ import 'package:feple/screen/main/tab/search/festival_information/w_reviews_my_r
 import 'package:feple/screen/main/tab/search/festival_information/w_reviews_summary.dart';
 import 'package:feple/service/certification_service.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 class FestivalReviewsSheet extends StatefulWidget {
   final int festivalId;
@@ -46,6 +49,13 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
   bool _isLoadingMore = false;
   bool _hasError = false;
 
+  // 목록을 처음부터 다시 부를 때마다 올린다 — 그 전에 출발한 응답이 새 목록에 섞이지
+  // 않게 버리기 위함.
+  int _loadGeneration = 0;
+
+  // 게스트로 받은 목록에는 내 좋아요 여부가 없다 ([_reloadAsMember]).
+  bool _loadedAsGuest = false;
+
   double _averageRating = 0;
   int _ratingCount = 0;
   Map<int, int> _distribution = {};
@@ -65,6 +75,19 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
     _load(0);
   }
 
+  // 시트가 열린 뒤 내 인증 정보가 도착한 경우
+  @override
+  void didUpdateWidget(FestivalReviewsSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialRating != widget.initialRating ||
+        oldWidget.initialReview != widget.initialReview) {
+      _myRating = widget.initialRating;
+      _myReview = widget.initialReview;
+    }
+  }
+
+  bool get _isGuest => context.read<UserProvider>().currentUserId == null;
+
   void _openCertSheet() {
     Navigator.pop(context);
     widget.onCertTap?.call();
@@ -83,7 +106,7 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
         initialReview: _myReview,
       ),
     );
-    if (result == null) return;
+    if (result == null || !mounted) return;
     setState(() => _isSubmittingRating = true);
     try {
       await widget.certService.submitRating(
@@ -108,25 +131,27 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
 
   Future<void> _load(int page) async {
     if (page == 0) {
+      _loadGeneration++;
+      _loadedAsGuest = _isGuest;
       setState(() {
         _isLoading = true;
+        _isLoadingMore = false;
         _hasError = false;
       });
     } else {
       if (_isLoadingMore || !_hasNext) return;
       setState(() => _isLoadingMore = true);
     }
+    final generation = _loadGeneration;
     try {
       final data = await widget.certService.getFestivalReviews(
         widget.festivalId,
         page: page,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         if (page == 0) {
-          _averageRating = data.averageRating;
-          _ratingCount = data.ratingCount;
-          _distribution = data.distribution;
+          _applySummary(data);
           _reviews.clear();
           _isLoading = false;
         } else {
@@ -138,13 +163,42 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
       });
     } catch (e) {
       debugPrint('[ReviewsSheet] load error: $e');
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _isLoading = false;
         _isLoadingMore = false;
         if (page == 0) _hasError = true;
       });
     }
+  }
+
+  void _applySummary(FestivalReviewPage data) {
+    _averageRating = data.averageRating;
+    _ratingCount = data.ratingCount;
+    _distribution = data.distribution;
+  }
+
+  /// 시트를 연 뒤 로그인했으면, 지금까지 펼친 목록을 화면을 비우지 않고 다시 받아 내
+  /// 좋아요 여부를 채운다. 새 목록이 화면(각 [ReviewCard])에 반영된 뒤 완료된다.
+  Future<void> _reloadAsMember() async {
+    final generation = ++_loadGeneration;
+    setState(() => _isLoadingMore = false);
+    final lastPage = _page;
+    final pages = await Future.wait([
+      for (var page = 0; page <= lastPage; page++)
+        widget.certService.getFestivalReviews(widget.festivalId, page: page),
+    ]);
+    if (!mounted || generation != _loadGeneration) return;
+    setState(() {
+      _applySummary(pages.first);
+      _reviews
+        ..clear()
+        ..addAll(pages.expand((page) => page.reviews));
+      _page = lastPage;
+      _hasNext = pages.last.hasNext;
+      _loadedAsGuest = false;
+    });
+    await WidgetsBinding.instance.endOfFrame;
   }
 
   @override
@@ -262,6 +316,7 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
                 review: review,
                 colors: colors,
                 certService: widget.certService,
+                reloadAsMember: _loadedAsGuest ? _reloadAsMember : null,
               ),
             );
           }

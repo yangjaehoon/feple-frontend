@@ -34,13 +34,11 @@ class FestivalActionButtonsRow extends StatelessWidget {
     required this.onSubmitCert,
   });
 
-  VoidCallback _certTap(BuildContext context) => switch (certState) {
-        PosterCertState.certified => () =>
-            context.showInfoSnackbar('cert_already_approved'.tr()),
-        PosterCertState.pending => () =>
-            context.showInfoSnackbar('cert_pending_notice'.tr()),
-        PosterCertState.none => onSubmitCert,
-      };
+  VoidCallback _certTap(BuildContext context) {
+    final noticeKey = certState.noticeKey;
+    if (noticeKey == null) return onSubmitCert;
+    return () => context.showInfoSnackbar(noticeKey.tr());
+  }
 
   @override
   Widget build(BuildContext context) {

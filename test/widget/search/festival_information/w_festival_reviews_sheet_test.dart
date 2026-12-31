@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -138,6 +140,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  /// 내 별점 CTA로 RatingSheet를 열어 별 1개를 제출한다.
+  Future<void> submitRating(WidgetTester tester) async {
+    await tester.tap(find.text('reviews_leave_rating'.tr()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(RatingSheet), findsOneWidget);
+
+    // 리뷰 시트 위에 겹쳐 열린 모달이라 별 아이콘 히트테스트가 불안정하므로
+    // 별 아이콘을 직접 감싸는 GestureDetector의 onTap을 호출한다
+    // (find.byType(GestureDetector).first는 헤더의 닫기 버튼 등 무관한
+    // GestureDetector를 잡을 수 있어 별 아이콘의 조상으로 한정한다)
+    tester
+        .widgetList<GestureDetector>(
+          find.ancestor(
+            of: find.descendant(
+              of: find.byType(RatingSheet),
+              matching: find.byIcon(Icons.star_outline_rounded),
+            ),
+            matching: find.byType(GestureDetector),
+          ),
+        )
+        .first
+        .onTap!();
+    await tester.pump();
+    // 완료 버튼도 같은 이유로 히트테스트가 불안정하므로 LoadingButton의
+    // onPressed를 직접 호출한다
+    tester
+        .widget<LoadingButton>(
+          find.descendant(
+            of: find.byType(RatingSheet),
+            matching: find.byType(LoadingButton),
+          ),
+        )
+        .onPressed!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   group('FestivalReviewsSheet 로딩/에러', () {
     testWidgets('로드 실패 시 에러 상태를 보여주고 재시도하면 다시 불러온다', (tester) async {
       var callCount = 0;
@@ -262,6 +302,86 @@ void main() {
     });
   });
 
+  testWidgets('게스트로 연 뒤 로그인하면 이미 좋아요한 후기의 좋아요를 취소하지 않는다', (tester) async {
+    when(() => mockUserProvider.currentUserId).thenReturn(null);
+    when(() => mockService.getFestivalReviews(1, page: 0)).thenAnswer(
+      (_) async => _page(
+        ratingCount: 1,
+        reviews: [
+          _review(
+            likeCount: 9,
+            likedByMe: mockUserProvider.currentUserId != null,
+          ),
+        ],
+      ),
+    );
+    await pump(tester);
+    await tester.pump();
+
+    when(() => mockUserProvider.currentUserId).thenReturn(10);
+    await tester.tap(find.byIcon(Icons.thumb_up_outlined));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byIcon(Icons.thumb_up_rounded), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+    verifyNever(() => mockService.toggleReviewLike(any()));
+  });
+
+  testWidgets('게스트로 연 뒤 로그인해 좋아요하지 않은 후기를 누르면 좋아요한다', (tester) async {
+    when(() => mockUserProvider.currentUserId).thenReturn(null);
+    when(() => mockService.getFestivalReviews(1, page: 0)).thenAnswer(
+      (_) async => _page(ratingCount: 1, reviews: [_review(likeCount: 9)]),
+    );
+    when(() => mockService.toggleReviewLike(1)).thenAnswer((_) async {});
+    await pump(tester);
+    await tester.pump();
+
+    when(() => mockUserProvider.currentUserId).thenReturn(10);
+    await tester.tap(find.byIcon(Icons.thumb_up_outlined));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('10'), findsOneWidget);
+    verify(() => mockService.toggleReviewLike(1)).called(1);
+  });
+
+  testWidgets('다음 페이지를 기다리는 사이 별점을 내면 늦게 온 페이지를 섞지 않는다', (tester) async {
+    _ignoreOverflowErrors();
+    final latePage = Completer<FestivalReviewPage>();
+    when(() => mockService.getFestivalReviews(1, page: 0)).thenAnswer(
+      (_) async => _page(
+        reviews: [for (var i = 1; i <= 12; i++) _review(reviewId: i)],
+        hasNext: true,
+      ),
+    );
+    when(() => mockService.getFestivalReviews(1, page: 1))
+        .thenAnswer((_) => latePage.future);
+    when(() => mockService.submitRating(10, any(), any()))
+        .thenAnswer((_) async {});
+    await pump(tester, certState: PosterCertState.certified, certId: 10);
+    await tester.pump();
+
+    final scrollable = find.descendant(
+      of: find.byType(FestivalReviewsSheet),
+      matching: find.byType(Scrollable),
+    );
+    final position = tester.state<ScrollableState>(scrollable.first).position;
+    await tester.drag(scrollable.first, const Offset(0, -5000));
+    await tester.pump(const Duration(seconds: 1));
+    verify(() => mockService.getFestivalReviews(1, page: 1)).called(1);
+    position.jumpTo(0);
+    await tester.pump();
+
+    await submitRating(tester);
+    latePage.complete(_page(reviews: [_review(reviewId: 99, nickname: '늦은후기')]));
+    await tester.pump();
+    tester.state<ScrollableState>(scrollable.first).position.jumpTo(100000);
+    await tester.pump();
+
+    expect(find.text('늦은후기'), findsNothing);
+  });
+
   group('FestivalReviewsSheet CTA - 미인증', () {
     testWidgets('미인증 상태면 인증 버튼을 탭하면 시트가 닫히고 onCertTap이 호출된다', (tester) async {
       var certTapped = false;
@@ -333,38 +453,7 @@ void main() {
       await tester.pump();
       expect(reloadCount, 1);
 
-      await tester.tap(find.text('reviews_leave_rating'.tr()));
-      await tester.pumpAndSettle();
-      expect(find.byType(RatingSheet), findsOneWidget);
-
-      // 리뷰 시트 위에 겹쳐 열린 모달이라 별 아이콘 히트테스트가 불안정하므로
-      // 별 아이콘을 직접 감싸는 GestureDetector의 onTap을 호출한다
-      // (find.byType(GestureDetector).first는 헤더의 닫기 버튼 등 무관한
-      // GestureDetector를 잡을 수 있어 별 아이콘의 조상으로 한정한다)
-      tester
-          .widgetList<GestureDetector>(
-            find.ancestor(
-              of: find.descendant(
-                of: find.byType(RatingSheet),
-                matching: find.byIcon(Icons.star_outline_rounded),
-              ),
-              matching: find.byType(GestureDetector),
-            ),
-          )
-          .first
-          .onTap!();
-      await tester.pump();
-      // 완료 버튼도 같은 이유로 히트테스트가 불안정하므로 LoadingButton의
-      // onPressed를 직접 호출한다
-      tester
-          .widget<LoadingButton>(
-            find.descendant(
-              of: find.byType(RatingSheet),
-              matching: find.byType(LoadingButton),
-            ),
-          )
-          .onPressed!();
-      await tester.pumpAndSettle();
+      await submitRating(tester);
 
       verify(() => mockService.submitRating(10, 1, null)).called(1);
       expect(reloadCount, 2);

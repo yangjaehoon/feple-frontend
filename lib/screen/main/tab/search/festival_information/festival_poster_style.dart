@@ -39,6 +39,13 @@ Color ageDisplayColor(String age) => switch (age) {
     };
 
 extension CertStateStyle on PosterCertState {
+  /// 인증을 새로 제출할 수 없을 때 보여줄 안내의 i18n 키. 제출할 수 있으면 null.
+  String? get noticeKey => switch (this) {
+        PosterCertState.certified => 'cert_already_approved',
+        PosterCertState.pending   => 'cert_pending_notice',
+        PosterCertState.none      => null,
+      };
+
   IconData get icon => this == PosterCertState.pending
       ? Icons.hourglass_top_rounded
       : Icons.verified_rounded;

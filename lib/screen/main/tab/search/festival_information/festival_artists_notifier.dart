@@ -8,7 +8,7 @@ import 'package:flutter/foundation.dart';
 
 class FestivalArtistsNotifier extends SafeChangeNotifier {
   final int festivalId;
-  final int? userId;
+  int? userId;
   final FestivalArtistsFetcher _festivalService;
   final ArtistFollowService _followService;
 
@@ -42,6 +42,13 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
     super.dispose();
   }
 
+  /// 화면을 연 뒤 로그인하는 등 계정이 바뀌면 팔로우 표시를 그 계정 기준으로 바꾼다.
+  Future<void> updateUser(int? newUserId) async {
+    if (newUserId == userId) return;
+    userId = newUserId;
+    await _refreshFollowedIds();
+  }
+
   // 다른 화면(아티스트 상세 등)에서 팔로우 상태가 바뀌면 이 화면에 캐시된
   // followedIds도 갱신 — 라인업 전체를 다시 불러올 필요 없이 팔로우 목록만 재조회.
   void _onFollowChanged() {
@@ -50,13 +57,19 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
   }
 
   Future<void> _refreshFollowedIds() async {
+    final requestedFor = userId;
     try {
-      followedIds = await _followService.fetchFollowingIds(userId!);
+      final followed = await _fetchFollowedIds(requestedFor);
+      if (requestedFor != userId) return;
+      followedIds = followed;
       safeNotify();
     } catch (e) {
       debugPrint('[FestivalArtists] follow refresh error: $e');
     }
   }
+
+  Future<Set<int>> _fetchFollowedIds(int? forUserId) async =>
+      forUserId == null ? {} : _followService.fetchFollowingIds(forUserId);
 
   bool isFollowed(int artistId) => followedIds.contains(artistId);
 
@@ -111,12 +124,13 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
   }
 
   Future<void> _fetchAndApply() async {
-    final (fetched, followed) = await (
+    final requestedFor = userId;
+    final (fetched, fetchedFollowed) = await (
       _festivalService.fetchFestivalArtists(festivalId),
-      userId != null
-          ? _followService.fetchFollowingIds(userId!)
-          : Future<Set<int>>.value({}),
+      _fetchFollowedIds(requestedFor),
     ).wait;
+    // 기다리는 사이 계정이 바뀌었으면 팔로우 목록은 updateUser가 불러온 것을 쓴다
+    final followed = requestedFor == userId ? fetchedFollowed : followedIds;
 
     // List.sort는 stable 정렬을 보장하지 않아 같은 순위(팔로우 여부) 그룹 내
     // 원래 서버 순서가 fetch마다 흔들릴 수 있다 — dart:ui(flutter/foundation)의

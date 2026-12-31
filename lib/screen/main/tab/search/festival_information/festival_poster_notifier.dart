@@ -7,7 +7,9 @@ import 'package:feple/common/safe_change_notifier.dart';
 import 'package:feple/model/festival_model.dart';
 import 'package:feple/model/poster_cert_state.dart';
 import 'package:feple/model/certification_model.dart';
+import 'package:feple/model/my_certification_status.dart';
 import 'package:feple/model/ticket_link.dart';
+import 'package:feple/screen/main/tab/search/festival_information/member_flag.dart';
 import 'package:feple/service/certification_service.dart';
 import 'package:feple/service/festival_detail_service.dart';
 import 'package:feple/service/festival_interaction_service.dart';
@@ -27,8 +29,11 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
   final FestivalInteractionService festivalService;
   final FestivalDetailService detailService;
 
-  bool liked = false;
-  bool attending = false;
+  late final _like = MemberFlag(() => festivalService.isLiked(festivalId));
+  late final _attending =
+      MemberFlag(() => festivalService.isAttending(festivalId));
+  bool get liked => _like.value;
+  bool get attending => _attending.value;
   int attendingCount;
   bool descExpanded = true;
   bool isCertified = false;
@@ -88,34 +93,68 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
   // 비로그인 게스트 여부. 좋아요·참석·내 인증 상태는 계정이 있어야 의미가
   // 있으므로 게스트면 init()에서 해당 조회를 건너뛴다 (별점 요약·예매 링크·
   // 설명 펼침 상태는 비계정 정보라 그대로 로드).
-  final bool isGuest;
+  bool get isGuest => _userId == null;
+  int? _userId;
+
+  // 포스터를 다시 조회하기 시작한 뒤 참석을 토글했는지 — 그렇다면 도착한 인원수는
+  // 토글 전 값일 수 있어 쓰지 않는다.
+  bool _attendingToggledSinceRefresh = false;
 
   FestivalPosterNotifier({
     required this.poster,
     required this.certService,
     required this.festivalService,
     required this.detailService,
-    this.isGuest = false,
+    int? userId,
     this.onError,
-  }) : attendingCount = poster.attendingCount;
+  })  : _userId = userId,
+        attendingCount = poster.attendingCount;
 
   Future<void> init() async {
     hasInitError = false;
     loadDescState(); // 동기 — SharedPreferences 캐시에서 바로 읽는다
     await Future.wait([
-      if (!isGuest) loadLikeState(),
-      if (!isGuest) loadAttendingState(),
-      if (!isGuest) loadMyCertificationStatus(),
+      if (!isGuest) _loadMemberState(),
       loadRatingInfo(),
       loadTicketLinks(),
     ]);
+  }
+
+  Future<void> _loadMemberState() => Future.wait([
+        loadLikeState(),
+        loadAttendingState(),
+        loadMyCertificationStatus(),
+      ]);
+
+  /// 당겨서 새로고침 — 화면(FestivalInformationFragment)의 포스터 재조회와 동시에 시작된다.
+  Future<void> refresh() {
+    _attendingToggledSinceRefresh = isTogglingAttend;
+    return init();
+  }
+
+  /// 화면을 연 뒤 로그인하는 등 계정이 바뀌면 호출한다. 이전 계정의 상태를 비우고 새
+  /// 계정의 상태를 불러온다. 같은 계정이면 아무 일도 하지 않는다.
+  Future<void> updateUser(int? userId) async {
+    if (userId == _userId) return;
+    _userId = userId;
+    _like.reset();
+    _attending.reset();
+    _applyCertification(MyCertificationStatus.none);
+    final loading = isGuest ? null : _loadMemberState();
+    // 위젯의 didChangeDependencies에서 불리는데, 다른 라우트에 떠 있는 후기 시트도
+    // 이 알림을 듣는다 — 빌드 도중에 알리지 않도록 한 박자 늦춘다.
+    await Future<void>.value();
+    safeNotify();
+    _pingActionButtons();
+    _pingAttending();
+    await loading;
   }
 
   Future<void> retryInit() => init();
 
   Future<void> loadLikeState() async {
     try {
-      liked = await festivalService.isLiked(festivalId);
+      await _like.load();
       safeNotify();
       _pingActionButtons();
     } catch (e) {
@@ -127,7 +166,7 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
 
   Future<void> loadAttendingState() async {
     try {
-      attending = await festivalService.isAttending(festivalId);
+      await _attending.load();
       safeNotify();
       _pingAttending();
     } catch (e) {
@@ -149,13 +188,11 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
   }
 
   Future<void> loadMyCertificationStatus() async {
+    final requestedFor = _userId;
     try {
       final detail = await certService.getMyCertificationStatus(festivalId);
-      isCertified = detail.status == CertStatus.approved;
-      isPending = detail.status == CertStatus.pending;
-      certId = detail.certId;
-      myRating = detail.myRating;
-      myReview = detail.myReview;
+      if (requestedFor != _userId) return; // 기다리는 사이 계정이 바뀌었다
+      _applyCertification(detail);
       safeNotify();
       _pingActionButtons();
     } catch (e) {
@@ -163,6 +200,14 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
       hasInitError = true;
       safeNotify();
     }
+  }
+
+  void _applyCertification(MyCertificationStatus detail) {
+    isCertified = detail.status == CertStatus.approved;
+    isPending = detail.status == CertStatus.pending;
+    certId = detail.certId;
+    myRating = detail.myRating;
+    myReview = detail.myReview;
   }
 
   Future<void> loadRatingInfo() async {
@@ -182,12 +227,15 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
   }
 
   // FestivalPosterState.didUpdateWidget에서 widget.poster가 바뀔 때 호출된다
-  // (FestivalInformationFragment의 상세 재조회 결과). attendingCount는
-  // toggleAttending()이 낙관적으로 관리하는 별도 값이라 여기서 재동기화하지
-  // 않는다 — 최신 값이 도착하는 도중 사용자가 참석 토글을 누르면 낙관적으로
-  // 갱신된 로컬 상태가 덮어써질 수 있기 때문.
+  // (FestivalInformationFragment의 상세 재조회 결과). 처음 받은 poster는 목록의
+  // 캐시일 수 있어 참석 인원도 새 값으로 바꾼다. 단 조회하는 사이 사용자가 참석을
+  // 토글했으면 낙관적으로 갱신한 인원을 덮어쓰지 않는다.
   void updatePoster(FestivalModel newPoster) {
     poster = newPoster;
+    if (!_attendingToggledSinceRefresh) {
+      attendingCount = newPoster.attendingCount;
+      _pingAttending();
+    }
     _pingPoster();
   }
 
@@ -210,10 +258,16 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
     isTogglingLike = true;
     unawaited(HapticFeedback.lightImpact());
     try {
+      final wanted = !liked; // 조회로 liked가 바뀌기 전, 사용자가 원한 상태
+      if (!await _like.ensureLoaded()) {
+        onError?.call('like_failed');
+        return;
+      }
+      if (liked == wanted) return;
       await optimisticToggle(
         liked,
         apply: (v) {
-          liked = v;
+          _like.set(v);
           _pingActionButtons();
         },
         action: () async {
@@ -224,7 +278,9 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
       );
     } finally {
       isTogglingLike = false;
+      _like.discardPendingLoad(); // 토글이 반영되기 전 값을 읽었을 수 있다
       safeNotify();
+      _pingActionButtons();
     }
   }
 
@@ -232,13 +288,20 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
     if (isTogglingAttend) return;
     isTogglingAttend = true;
     unawaited(HapticFeedback.lightImpact());
-    final prevAttending = attending;
-    final prevCount = attendingCount;
     try {
+      final wanted = !attending; // 조회로 attending이 바뀌기 전, 사용자가 원한 상태
+      if (!await _attending.ensureLoaded()) {
+        onError?.call('attend_failed');
+        return;
+      }
+      if (attending == wanted) return;
+      _attendingToggledSinceRefresh = true;
+      final prevAttending = attending;
+      final prevCount = attendingCount;
       await optimisticToggle(
         attending,
         apply: (v) {
-          attending = v;
+          _attending.set(v);
           // apply는 낙관적 적용(반대값)과 실패 시 롤백(원래값) 양쪽에서 호출된다 —
           // 롤백 호출(v == prevAttending)은 공식으로 재계산하지 않고 원래 카운트를 그대로 복원
           attendingCount = v == prevAttending
@@ -251,7 +314,9 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
       );
     } finally {
       isTogglingAttend = false;
+      _attending.discardPendingLoad(); // 토글이 반영되기 전 값을 읽었을 수 있다
       safeNotify();
+      _pingAttending();
     }
   }
 

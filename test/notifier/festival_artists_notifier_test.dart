@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:feple/common/app_events.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/model/festival_artist_item.dart';
 import 'package:feple/screen/main/tab/search/festival_information/festival_artists_notifier.dart';
 import 'package:feple/service/artist_follow_service.dart';
@@ -144,7 +146,19 @@ void main() {
       expect(notifier.artists.map((a) => a.artistId).toList(), List.generate(40, (i) => i));
     });
 
-    test('fetchFollowingIds 예외 시 아티스트 데이터도 버려지고 hasError true', () async {
+    test('연결 오류를 원본 예외 그대로 남겨 오프라인으로 구분할 수 있다', () async {
+      when(() => mockFestivalArtistsFetcher.fetchFestivalArtists(10)).thenAnswer(
+        (_) async => throw DioException.connectionError(
+            requestOptions: RequestOptions(), reason: 'offline'),
+      );
+
+      final notifier = make();
+      await notifier.fetch();
+
+      expect(isOffline(notifier.error!), true);
+    });
+
+    test('팔로우 목록만 실패하면 라인업은 그대로 보여준다', () async {
       when(() => mockFestivalArtistsFetcher.fetchFestivalArtists(10))
           .thenAnswer((_) async => [_artist(1, 'A')]);
       when(() => mockFollowService.fetchFollowingIds(99))
@@ -153,9 +167,25 @@ void main() {
       final notifier = make(userId: 99);
       await notifier.fetch();
 
-      expect(notifier.artists, isEmpty);
+      expect(notifier.artists.map((a) => a.artistId), [1]);
       expect(notifier.isLoading, false);
-      expect(notifier.hasError, true);
+      expect(notifier.hasError, false);
+    });
+
+    test('새로고침 중 팔로우 목록만 실패하면 알던 팔로우 표시를 유지한다', () async {
+      when(() => mockFestivalArtistsFetcher.fetchFestivalArtists(10))
+          .thenAnswer((_) async => [_artist(1, 'A')]);
+      when(() => mockFollowService.fetchFollowingIds(99))
+          .thenAnswer((_) async => {1});
+      final notifier = make(userId: 99);
+      await notifier.fetch();
+      when(() => mockFollowService.fetchFollowingIds(99))
+          .thenThrow(Exception('network'));
+
+      await notifier.refresh();
+
+      expect(notifier.followedIds, {1});
+      expect(notifier.refreshError, isNull);
     });
   });
 

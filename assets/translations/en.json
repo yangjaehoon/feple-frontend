@@ -439,6 +439,7 @@
   "booth_map_title": "Booth Map",
   "booth_map_location_unavailable": "Location info is unavailable.",
   "booth_map_location_denied": "Location permission is off.",
+  "booth_map_location_service_off": "Location services are off. Turn them on and try again.",
   "booth_food": "Food",
   "booth_alcohol": "Drinks",
   "booth_event": "Event",

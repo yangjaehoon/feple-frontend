@@ -373,6 +373,15 @@ void main() {
       await tester.pump();
 
       expect(callCount, 2);
+
+      // 새로고침이 실패해도 보던 내용을 에러 화면으로 바꾸지 않고 알리기만 한다
+      when(() => mockDetailService.fetchTimetable(1))
+          .thenThrow(Exception('네트워크 오류'));
+      await key.currentState!.refreshSection();
+      await tester.pump();
+
+      expect(find.byType(ErrorState), findsNothing);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
     });
   });
 }

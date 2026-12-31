@@ -279,11 +279,12 @@ void main() {
       await tester.pump();
       expect(find.text('아티스트A'), findsOneWidget);
 
-      await key.currentState!.refresh();
+      await key.currentState!.refreshSection();
       await tester.pump();
 
       expect(find.text('아티스트A'), findsOneWidget);
       expect(find.byType(ErrorState), findsNothing);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
     });
   });
 }

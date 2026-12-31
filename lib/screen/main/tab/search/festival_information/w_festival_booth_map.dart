@@ -2,6 +2,7 @@ import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/app_settings_navigator.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/permission_rationale.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/common/util/responsive_size.dart';
@@ -44,7 +45,8 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
 
   List<BoothModel> _booths = [];
   bool _isLoading = true;
-  bool _hasError = false;
+  Object? _error;
+  bool _hasLoaded = false;
   GoogleMapController? _mapController;
   Position? _userPosition;
   Set<Marker> _markers = {};
@@ -87,7 +89,9 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
   }
 
   Future<void> _fetchBooths() async {
-    if (mounted) setState(() { _isLoading = true; _hasError = false; });
+    // 이미 지도를 보여주고 있으면(당겨서 새로고침) 그대로 둔다 — 스켈레톤으로 바꾸면
+    // 지도가 새로 만들어져 보던 위치와 확대 정도가 사라진다
+    if (mounted && !_hasLoaded) setState(() { _isLoading = true; _error = null; });
     try {
       final list = await sl<FestivalDetailService>().fetchBooths(widget.festivalId);
       debugPrint('[BoothMap] 부스 ${list.length}개 로드됨 (festivalId=${widget.festivalId})');
@@ -95,6 +99,8 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
         setState(() {
           _booths = list;
           _isLoading = false;
+          _hasLoaded = true;
+          _error = null;
         });
         try {
           await _buildMarkers();
@@ -104,7 +110,12 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
       }
     } catch (e) {
       debugPrint('[BoothMap] API 오류: $e');
-      if (mounted) setState(() { _isLoading = false; _hasError = true; });
+      if (!mounted) return;
+      if (_hasLoaded) {
+        context.showErrorSnackbar(fetchFailureText(e));
+      } else {
+        setState(() { _isLoading = false; _error = e; });
+      }
     }
   }
 
@@ -139,7 +150,10 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
       if (mounted) setState(() => _locationPermanentlyDenied = false);
 
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return;
+      if (!serviceEnabled) {
+        if (interactive) _notifyLocationProblem('booth_map_location_service_off');
+        return;
+      }
 
       final pos = await Geolocator.getCurrentPosition(
           locationSettings:
@@ -147,7 +161,12 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
       if (mounted) setState(() => _userPosition = pos);
     } catch (e) {
       debugPrint('[BoothMap] 위치 정보 로드 실패: $e');
+      if (interactive) _notifyLocationProblem('booth_map_location_unavailable');
     }
+  }
+
+  void _notifyLocationProblem(String messageKey) {
+    if (mounted) context.showErrorSnackbar(messageKey.tr());
   }
 
   // 권한을 아직 받지 않았을 때 지도 위에 두는 "내 위치" 버튼 — 허용 후에는 지도 자체의
@@ -258,11 +277,16 @@ class FestivalBoothMapState extends State<FestivalBoothMap>
     if (_isLoading) {
       return _buildSkeleton();
     }
-    if (_hasError) {
+    final error = _error;
+    if (error != null) {
       // 고정 높이로 감싸면 다시 시도 버튼이 잘려 안 보인다 — 최소 높이만 둔다
       return ConstrainedBox(
         constraints: BoxConstraints(minHeight: ResponsiveSize(context).w(200)),
-        child: ErrorState(message: 'load_error'.tr(), onRetry: _fetchBooths),
+        child: ErrorState.network(
+          error,
+          operationErrorKey: 'load_error',
+          onRetry: _fetchBooths,
+        ),
       );
     }
     // 페스티벌 좌표도, 부스도 없어 지도를 그릴 근거가 전혀 없는 경우 —

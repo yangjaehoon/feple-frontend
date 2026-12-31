@@ -58,18 +58,22 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
 
   Future<void> _refreshFollowedIds() async {
     final requestedFor = userId;
-    try {
-      final followed = await _fetchFollowedIds(requestedFor);
-      if (requestedFor != userId) return;
-      followedIds = followed;
-      safeNotify();
-    } catch (e) {
-      debugPrint('[FestivalArtists] follow refresh error: $e');
-    }
+    final followed = await _tryFetchFollowedIds(requestedFor);
+    if (followed == null || requestedFor != userId) return;
+    followedIds = followed;
+    safeNotify();
   }
 
-  Future<Set<int>> _fetchFollowedIds(int? forUserId) async =>
-      forUserId == null ? {} : _followService.fetchFollowingIds(forUserId);
+  /// 팔로우 목록은 라인업의 부가 정보라, 실패해도 던지지 않고 null을 돌려준다.
+  Future<Set<int>?> _tryFetchFollowedIds(int? forUserId) async {
+    if (forUserId == null) return {};
+    try {
+      return await _followService.fetchFollowingIds(forUserId);
+    } catch (e) {
+      debugPrint('[FestivalArtists] follow fetch error: $e');
+      return null;
+    }
+  }
 
   bool isFollowed(int artistId) => followedIds.contains(artistId);
 
@@ -115,6 +119,7 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
     try {
       await _fetchAndApply();
       hasError = false;
+      isLoading = false;
       safeNotify();
     } catch (e) {
       debugPrint('festival artists refresh error: $e');
@@ -125,12 +130,16 @@ class FestivalArtistsNotifier extends SafeChangeNotifier {
 
   Future<void> _fetchAndApply() async {
     final requestedFor = userId;
-    final (fetched, fetchedFollowed) = await (
-      _festivalService.fetchFestivalArtists(festivalId),
-      _fetchFollowedIds(requestedFor),
-    ).wait;
-    // 기다리는 사이 계정이 바뀌었으면 팔로우 목록은 updateUser가 불러온 것을 쓴다
-    final followed = requestedFor == userId ? fetchedFollowed : followedIds;
+    // record의 .wait는 원본 예외를 ParallelWaitError로 감싸 연결 오류를 구분할 수 없게
+    // 한다 — 던지지 않는 팔로우 조회를 먼저 시작해 두고 차례로 기다린다
+    final followedFuture = _tryFetchFollowedIds(requestedFor);
+    final fetched = await _festivalService.fetchFestivalArtists(festivalId);
+    final fetchedFollowed = await followedFuture;
+    // 팔로우 조회가 실패했으면 이미 알던 목록을, 기다리는 사이 계정이 바뀌었으면
+    // updateUser가 불러온 목록을 그대로 쓴다
+    final followed = requestedFor == userId
+        ? fetchedFollowed ?? followedIds
+        : followedIds;
 
     // List.sort는 stable 정렬을 보장하지 않아 같은 순위(팔로우 여부) 그룹 내
     // 원래 서버 순서가 fetch마다 흔들릴 수 있다 — dart:ui(flutter/foundation)의

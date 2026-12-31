@@ -31,6 +31,24 @@ bool _isNetworkError(DioException e) {
 bool _isCacheable(RequestOptions options) =>
     options.method == 'GET' && options.extra[skipCacheExtraKey] != true;
 
+/// 요청을 보낼 때의 [ApiCacheStore.revision]을 담는 `RequestOptions.extra` 키.
+const _cacheRevisionKey = '_cacheRevision';
+
+/// 성공 응답을 캐시에 반영한다 — 조회는 저장하고, 변경은 관련 캐시를 지운다.
+Future<void> _updateCache(Response response) async {
+  final options = response.requestOptions;
+  final url = options.uri.toString();
+  if (options.method != 'GET') {
+    await ApiCacheStore.invalidateFor(url);
+  } else if (_isCacheable(options) && response.statusCode == 200) {
+    await ApiCacheStore.put(
+      url,
+      response.data,
+      requestedAt: options.extra[_cacheRevisionKey] as int?,
+    );
+  }
+}
+
 const _httpTooManyRequests = 429;
 
 /// refresh 요청 실패가 "일시적"인지(타임아웃·연결오류·요청 한도 초과·서버 5xx)
@@ -171,9 +189,11 @@ class DioClient {
     }
   }
 
-  static Future<String?> _refreshAccessToken() async {
+  static Future<_RefreshResult> _refreshAccessToken() async {
     final refreshToken = await TokenStore.readRefreshToken();
-    if (refreshToken == null || refreshToken.isEmpty) return null;
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return const _RefreshResult.sessionExpired();
+    }
 
     final response = await _plainDio.post(
       '/auth/refresh',
@@ -183,41 +203,35 @@ class DioClient {
     if (newAccessToken == null) throw Exception('accessToken missing');
     final newRefreshToken = response.data['refreshToken'] as String?;
 
+    // 응답을 기다리는 사이 로그아웃했거나 다른 계정으로 로그인했으면 버린다 —
+    // 저장하면 끝난 세션이 되살아나거나 새 세션의 토큰을 덮어쓴다.
+    if (await TokenStore.readRefreshToken() != refreshToken) {
+      return const _RefreshResult.transientFailure();
+    }
+
     await TokenStore.saveAccessToken(newAccessToken);
     if (newRefreshToken != null) {
       await TokenStore.saveRefreshToken(newRefreshToken);
     }
-    return newAccessToken;
+    return _RefreshResult.refreshed(newAccessToken);
   }
 
-  /// SWR 백그라운드 갱신 전용 Dio.
-  /// JWT 첨부 + 캐시 저장만 수행, SWR 로직 없음 (무한 재귀 방지).
-  static final Dio _bgDio = Dio(
-    BaseOptions(
-      baseUrl: app_config.baseUrl,
-      connectTimeout: _defaultConnectTimeout,
-      receiveTimeout: _defaultReceiveTimeout,
-      contentType: 'application/json',
-    ),
-  )..interceptors.add(
-    InterceptorsWrapper(
-      onRequest: (opts, handler) async {
-        await _attachJwtIfAbsent(opts);
-        handler.next(opts);
-      },
-      onResponse: (resp, handler) async {
-        if (resp.requestOptions.method == 'GET' && resp.statusCode == 200) {
-          await ApiCacheStore.put(resp.requestOptions.uri.toString(), resp.data);
-        }
-        handler.next(resp);
-      },
-    ),
-  );
-
-  /// 캐시 제공 후 백그라운드에서 실제 요청으로 캐시 갱신
+  /// 캐시 제공 후 백그라운드에서 실제 요청으로 캐시 갱신.
+  /// `refresh` 플래그로 SWR 단축을 건너뛰어 재귀를 막고, 일반 요청과 같은 인터셉터를
+  /// 타게 해 액세스 토큰이 만료됐을 때도 갱신 후 캐시가 채워지게 한다.
   static Future<void> _bgRefresh(RequestOptions options) async {
     try {
-      await _bgDio.get(options.path, queryParameters: options.queryParameters);
+      await dio.get(
+        options.path,
+        queryParameters: options.queryParameters,
+        // 화면을 떠나도 캐시는 채워지도록 화면의 취소 토큰을 물려받지 않는다
+        cancelToken: CancelToken(),
+        options: Options(
+          extra: const {'refresh': true},
+          connectTimeout: _defaultConnectTimeout,
+          receiveTimeout: _defaultReceiveTimeout,
+        ),
+      );
     } catch (_) {}
   }
 
@@ -241,6 +255,9 @@ class DioClient {
 class _AuthAndSwrInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+    // 토큰을 읽기 전에 기록한다 — 읽는 사이 로그아웃되면 이전 계정의 응답이
+    // 되므로 저장되지 않아야 한다.
+    options.extra[_cacheRevisionKey] = ApiCacheStore.revision;
     await _attachJwtIfAbsent(options);
 
     // 화면 dispose 시 취소되도록 Zone에 연결된 CancelToken을 부착.
@@ -312,6 +329,12 @@ class _AuthAndSwrInterceptor extends Interceptor {
       return handler.next(error);
     }
 
+    // 이 요청이 나간 뒤 다른 요청이 이미 토큰을 갱신했으면 그 토큰으로 재시도만 한다.
+    final newerToken = await _tokenNewerThan(error.requestOptions);
+    if (newerToken != null) {
+      return _retryWithToken(error, handler, newerToken);
+    }
+
     // 요청 한도 초과 직후엔 갱신을 건너뛰고 세션을 유지한 채 원래 401을 전파한다.
     if (DioClient._isRefreshCoolingDown) {
       return handler.next(error);
@@ -328,10 +351,7 @@ class _AuthAndSwrInterceptor extends Interceptor {
     DioClient._isRefreshing = true;
     var result = const _RefreshResult.transientFailure();
     try {
-      final token = await DioClient._refreshAccessToken();
-      result = token == null
-          ? const _RefreshResult.sessionExpired()
-          : _RefreshResult.refreshed(token);
+      result = await DioClient._refreshAccessToken();
     } on DioException catch (e) {
       if (e.response?.statusCode == _httpTooManyRequests) {
         DioClient._sinceRefreshRateLimited = Stopwatch()..start();
@@ -358,6 +378,15 @@ class _AuthAndSwrInterceptor extends Interceptor {
     }
 
     await _applyRefreshResult(error, handler, result);
+  }
+
+  /// 저장된 액세스 토큰이 요청에 쓴 것과 다르면 그 토큰, 같거나 없으면 null.
+  Future<String?> _tokenNewerThan(RequestOptions options) async {
+    final sent = options.headers['Authorization'];
+    if (sent == null) return null;
+    final current = await TokenStore.readAccessToken();
+    if (current == null || current.isEmpty) return null;
+    return sent == 'Bearer $current' ? null : current;
   }
 
   /// 토큰 갱신 결과에 따라 재시도 / 세션 유지 / 세션 만료 정리를 수행한다.
@@ -396,10 +425,8 @@ class _AuthAndSwrInterceptor extends Interceptor {
     try {
       final response = await DioClient._plainDio.fetch(opts);
       // _plainDio는 인터셉터가 없어 _ResponseCacheInterceptor를 안 타므로
-      // 재시도로 받은 GET 응답이 캐시에 남지 않는다 → 여기서 직접 기록
-      if (_isCacheable(opts) && response.statusCode == 200) {
-        await ApiCacheStore.put(opts.uri.toString(), response.data);
-      }
+      // 여기서 직접 캐시에 반영한다 (조회 저장·변경 시 무효화)
+      await _updateCache(response);
       handler.resolve(response);
     } on DioException catch (retryErr) {
       handler.next(retryErr);
@@ -414,13 +441,7 @@ class _AuthAndSwrInterceptor extends Interceptor {
 class _ResponseCacheInterceptor extends Interceptor {
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) async {
-    final method = response.requestOptions.method;
-    final url = response.requestOptions.uri.toString();
-    if (_isCacheable(response.requestOptions) && response.statusCode == 200) {
-      await ApiCacheStore.put(url, response.data);
-    } else if (method != 'GET') {
-      await ApiCacheStore.invalidateFor(url);
-    }
+    await _updateCache(response);
     handler.next(response);
   }
 

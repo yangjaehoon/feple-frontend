@@ -140,10 +140,13 @@ class UserProvider with ChangeNotifier {
       await Future.wait([
         runIgnoringErrors('[UserProvider] 토큰 삭제 실패', TokenStore.clear),
         runIgnoringErrors('[UserProvider] 유저 캐시 삭제 실패', TokenStore.deleteUserJson),
-        // 같은 기기에서 다른 계정으로 재로그인 시 이전 계정의 캐시된 API
-        // 응답(인증 현황·좋아요·팔로우 등)이 새 계정에 노출되는 것을 방지
-        runIgnoringErrors('[UserProvider] API 응답 캐시 삭제 실패', ApiCacheStore.clearAll),
       ]);
+      // 같은 기기에서 다른 계정으로 재로그인 시 이전 계정의 캐시된 API
+      // 응답(인증 현황·좋아요·팔로우 등)이 새 계정에 노출되는 것을 방지.
+      // 토큰을 먼저 지워야 한다 — 이전 토큰으로 나간 요청이 모두 이 삭제보다
+      // 앞서 출발한 것이 되어, 늦게 도착해도 저장되지 않는다.
+      await runIgnoringErrors(
+          '[UserProvider] API 응답 캐시 삭제 실패', ApiCacheStore.clearAll);
       // onboarding 완료 플래그는 유저 단위(onboardingCompleted_{id})라
       // 로그아웃 시 리셋하지 않는다 — 재로그인 시 온보딩 반복 방지
       _user = null;
@@ -219,6 +222,8 @@ class UserProvider with ChangeNotifier {
           (status == 401 || status == 403 || status == 404)) {
         _user = null;
         await TokenStore.clear();
+        // 다음에 로그인하는 계정에 이 계정의 캐시가 보이지 않도록 (logout과 같은 순서)
+        await ApiCacheStore.clearAll();
         notifyListeners();
       }
       // 그 외(5xx, 네트워크 오류 등)는 오프라인 모드로 기존 user 유지

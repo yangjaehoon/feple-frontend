@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mock_web_server/mock_web_server.dart';
 
+import 'wait_until.dart';
+
 /// SWR 캐시가 실제로 GET을 단축하는지, 그리고 withForcedRefresh가 그 단축을
 /// 우회해 실제 네트워크로 나가는지 — Dio 인터셉터까지 통과하는 통합 검증.
 /// (server.requestCount는 서버 수명 동안 누적되므로 델타로 검증한다)
@@ -33,18 +35,17 @@ void main() {
 
   Map<String, String> jsonHeaders() => {'Content-Type': 'application/json'};
 
-  test('두 번째 GET은 캐시로 단축된다 (서버 미도달)', () async {
+  test('두 번째 GET은 캐시로 즉시 답하고 백그라운드에서 캐시를 갱신한다', () async {
+    final url = '${DioClient.dio.options.baseUrl}/swr-a';
     server.enqueue(body: '{"v":1}', headers: jsonHeaders());
-    final before = server.requestCount;
-
     final first = await DioClient.dio.get('/swr-a');
     expect(first.data['v'], 1);
-    expect(server.requestCount - before, 1);
 
-    // 큐가 비었지만 캐시 단축이라 hang하지 않고 즉시 반환
+    server.enqueue(body: '{"v":2}', headers: jsonHeaders());
     final second = await DioClient.dio.get('/swr-a');
-    expect(second.data['v'], 1);
-    expect(server.requestCount - before, 1); // 서버 미도달
+    expect(second.data['v'], 1); // 새 응답(2)을 기다리지 않는다
+
+    await waitUntil(() => ApiCacheStore.getSync(url)['v'] == 2);
   });
 
   test('withForcedRefresh는 캐시를 건너뛰고 실제 요청을 보낸다', () async {

@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mock_web_server/mock_web_server.dart';
 
+import 'wait_until.dart';
+
 /// 401 → 토큰 갱신 인터셉터 흐름 검증. 특히 "갱신 요청이 일시적으로 실패(5xx·
 /// 타임아웃)했을 때 세션을 유지하는지" — 예전엔 모든 실패를 강제 로그아웃으로
 /// 처리했다.
@@ -247,5 +249,91 @@ void main() {
 
     expect(res.data['ok'], true);
     expect(secureStore['accessToken'], 'new-access');
+  });
+
+  void enqueueRefreshAndRetry(String retryBody) {
+    server.enqueue(httpCode: 401);
+    server.enqueue(
+      body: '{"accessToken":"new-access","refreshToken":"new-refresh"}',
+      headers: jsonHeaders(),
+    );
+    server.enqueue(body: retryBody, headers: jsonHeaders());
+  }
+
+  test('캐시로 답한 뒤 백그라운드 갱신이 401이면 토큰을 갱신하고 캐시를 채운다', () async {
+    final url = '${DioClient.dio.options.baseUrl}/protected-m';
+    await ApiCacheStore.put(url, {'v': 1});
+    enqueueRefreshAndRetry('{"v":2}');
+
+    final res = await DioClient.dio.get('/protected-m');
+    expect(res.data['v'], 1);
+
+    await waitUntil(() => ApiCacheStore.getSync(url)['v'] == 2);
+    expect(secureStore['accessToken'], 'new-access');
+  });
+
+  test('토큰 갱신 뒤 재시도한 변경 요청도 관련 캐시를 지운다', () async {
+    final url = '${DioClient.dio.options.baseUrl}/posts/3';
+    await ApiCacheStore.put(url, {'likeCount': 0});
+    enqueueRefreshAndRetry('{}');
+
+    await DioClient.dio.post('/posts/3/like');
+
+    expect(ApiCacheStore.getSync(url), isNull);
+  });
+
+  test('조회 중에 로그아웃으로 캐시가 비워지면 늦은 응답을 저장하지 않는다', () async {
+    final url = '${DioClient.dio.options.baseUrl}/protected-n';
+    final before = server.requestCount;
+    server.enqueue(
+      body: '{"v":1}',
+      headers: jsonHeaders(),
+      delay: const Duration(milliseconds: 200),
+    );
+
+    final pending = DioClient.dio.get('/protected-n');
+    await waitUntil(() => server.requestCount > before);
+    await ApiCacheStore.clearAll();
+    await pending;
+
+    expect(ApiCacheStore.getSync(url), isNull);
+  });
+
+  test('이미 갱신된 토큰이 있으면 다시 갱신하지 않고 그 토큰으로 재시도한다', () async {
+    server.enqueue(httpCode: 401); // 옛 토큰으로 나간 요청의 늦은 401
+    server.enqueue(body: '{"ok":true}', headers: jsonHeaders()); // 재시도
+    final before = server.requestCount;
+
+    final res = await DioClient.dio.get(
+      '/protected-o',
+      options: Options(headers: {'Authorization': 'Bearer older-access'}),
+    );
+
+    expect(res.data['ok'], true);
+    expect(server.requestCount - before, 2); // /auth/refresh 없음
+    expect(secureStore['refreshToken'], 'valid-refresh');
+  });
+
+  test('토큰 갱신 중에 로그아웃하면 새 토큰을 저장하지 않는다', () async {
+    final before = server.requestCount;
+    var sessionExpiredCalls = 0;
+    DioClient.onSessionExpired = () async => sessionExpiredCalls++;
+    server.enqueue(httpCode: 401);
+    server.enqueue(
+      body: '{"accessToken":"new-access","refreshToken":"new-refresh"}',
+      headers: jsonHeaders(),
+      delay: const Duration(milliseconds: 200),
+    );
+
+    final pending = expectLater(
+      DioClient.dio.get('/protected-p'),
+      throwsA(isA<DioException>()),
+    );
+    await waitUntil(() => server.requestCount - before == 2); // 갱신 요청 도착
+    secureStore.clear(); // 로그아웃
+    await pending;
+
+    expect(secureStore, isEmpty);
+    expect(sessionExpiredCalls, 0);
   });
 }

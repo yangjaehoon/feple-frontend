@@ -35,6 +35,21 @@ class ApiCacheStore {
   static final Map<String, _Entry> _mem = {};
   static SharedPreferences? _prefs;
 
+  // 무효화가 일어날 때마다 오르는 번호와, 패턴별 마지막 무효화 번호.
+  // 무효화보다 먼저 출발한 조회가 늦게 도착해 지운 캐시를 되살리는 것을 막는다.
+  static int _revision = 0;
+  static int _clearedAt = 0;
+  static final Map<String, int> _invalidatedAt = {};
+
+  /// 요청을 보내기 전에 읽어 두었다가 [put]의 `requestedAt`으로 넘긴다.
+  static int get revision => _revision;
+
+  static bool _isInvalidatedSince(int requestedAt, String url) =>
+      _clearedAt > requestedAt ||
+      _invalidatedAt.entries.any(
+        (e) => e.value > requestedAt && _urlMatchesPattern(url, e.key),
+      );
+
   static String _key(String url) => '$_prefix$url';
 
   /// TTL/무효화 매칭은 쿼리스트링을 제외한 path 기준으로 수행한다 —
@@ -94,6 +109,8 @@ class ApiCacheStore {
   static void clearForTesting() {
     _mem.clear();
     _prefs = null;
+    _clearedAt = 0;
+    _invalidatedAt.clear();
   }
 
   /// 로그아웃 시 호출. 이 캐시는 URL만으로 키를 잡아 유저 구분이 없으므로,
@@ -101,17 +118,25 @@ class ApiCacheStore {
   /// 이전 계정의 인증·좋아요·팔로우 등 응답이 새 계정에 그대로 노출될 수
   /// 있다 — 로그아웃 시점에 전부 비워 계정 간 데이터 유출을 막는다.
   static Future<void> clearAll() async {
+    _clearedAt = ++_revision;
+    _invalidatedAt.clear(); // 전체 삭제 번호가 이전 패턴별 번호를 모두 덮는다
     _mem.clear();
     try {
       final prefs = _prefs ?? await SharedPreferences.getInstance();
       final keys = prefs.getKeys().where((k) => k.startsWith(_prefix)).toList();
-      for (final k in keys) {
-        await prefs.remove(k);
-      }
+      await _removeAll(prefs, keys);
     } catch (_) {}
   }
 
-  static Future<void> put(String url, dynamic data) async {
+  /// 하나씩 기다리지 않고 한꺼번에 지운다 — remove는 호출 즉시 조회 결과에 반영되므로,
+  /// 지우는 도중의 [getSync]가 아직 안 지워진 값을 메모리로 되살릴 틈이 없다.
+  static Future<void> _removeAll(SharedPreferences prefs, List<String> keys) =>
+      Future.wait(keys.map(prefs.remove));
+
+  /// [requestedAt]은 요청을 보낼 때의 [revision]. 그 뒤로 이 URL이 무효화됐다면
+  /// 변경 전(또는 이전 계정)의 응답일 수 있으므로 저장하지 않는다.
+  static Future<void> put(String url, dynamic data, {int? requestedAt}) async {
+    if (requestedAt != null && _isInvalidatedSince(requestedAt, url)) return;
     final ts = DateTime.now().millisecondsSinceEpoch;
     _memPut(url, _Entry(data, ts));
     try {
@@ -162,6 +187,11 @@ class ApiCacheStore {
   /// DioClient의 onResponse에서 GET이 아닌 성공 응답에 호출됨.
   static Future<void> invalidateFor(String requestUrl) async {
     final patterns = _invalidationPatterns(requestUrl);
+    if (patterns.isEmpty) return;
+    _revision++;
+    for (final p in patterns) {
+      _invalidatedAt[p] = _revision;
+    }
     for (final p in patterns) {
       _mem.removeWhere((url, _) => _urlMatchesPattern(url, p));
       try {
@@ -170,9 +200,7 @@ class ApiCacheStore {
             .getKeys()
             .where((k) => k.startsWith(_prefix) && _urlMatchesPattern(k, p))
             .toList();
-        for (final k in keys) {
-          await prefs.remove(k);
-        }
+        await _removeAll(prefs, keys);
       } catch (_) {}
     }
   }

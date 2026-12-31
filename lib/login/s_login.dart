@@ -13,6 +13,8 @@ import 'package:feple/injection.dart';
 import 'package:feple/login/s_signup.dart';
 import 'package:feple/login/w_auth_link_button.dart';
 import 'package:feple/login/w_form_error_text.dart';
+import 'package:feple/login/w_google_logo.dart';
+import 'package:feple/login/w_social_login_button.dart';
 import 'package:feple/login/s_verify_email.dart';
 import 'package:feple/login/s_forgot_password.dart';
 import 'package:feple/service/auth_service.dart';
@@ -22,25 +24,11 @@ import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart'
-    show AuthErrorCause, KakaoAuthException;
 import 'package:provider/provider.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/model/auth_flow_result.dart';
 import 'package:feple/model/user_model.dart';
 import '../provider/user_provider.dart';
-
-// 구글 공식 브랜드 가이드의 다색 "G" 로고 (developers.google.com/identity/branding-guidelines)
-const _googleLogoSvg = '''
-<svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
-<path fill="#4285F4" d="M17.64 9.2045c0-.6381-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.8741 2.6836-6.615z"/>
-<path fill="#34A853" d="M9 18c2.43 0 4.4673-.806 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.8591-3.0477.8591-2.344 0-4.3282-1.5831-5.036-3.7104H.9573v2.3318C2.4382 15.9832 5.4818 18 9 18z"/>
-<path fill="#FBBC05" d="M3.964 10.71c-.18-.54-.2822-1.1168-.2822-1.71s.1023-1.17.2822-1.71V4.9582H.9573C.3477 6.1732 0 7.5477 0 9s.3477 2.8268.9573 4.0418L3.964 10.71z"/>
-<path fill="#EA4335" d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.346l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9573 4.9582L3.964 7.29c.7077-2.1273 2.692-3.7105 5.036-3.7105z"/>
-</svg>
-''';
 
 enum _LoginMethod { email, kakao, apple, google }
 
@@ -267,7 +255,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
 
   Widget _buildKakaoIconButton() {
     const method = _LoginMethod.kakao;
-    return _SocialIconButton(
+    return SocialLoginButton(
       label: 'kakao_login_btn'.tr(),
       isLoading: _isLoading(method),
       otherLoading: _isOtherLoading(method),
@@ -288,7 +276,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
     const method = _LoginMethod.apple;
     final isDark = context.themeType == CustomTheme.dark;
     final fg = isDark ? Colors.black : Colors.white;
-    return _SocialIconButton(
+    return SocialLoginButton(
       label: 'apple_login_btn'.tr(),
       isLoading: _isLoading(method),
       otherLoading: _isOtherLoading(method),
@@ -302,7 +290,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   Widget _buildGoogleIconButton() {
     const method = _LoginMethod.google;
     final themeColors = context.appColors;
-    return _SocialIconButton(
+    return SocialLoginButton(
       label: 'google_login_btn'.tr(),
       isLoading: _isLoading(method),
       otherLoading: _isOtherLoading(method),
@@ -310,8 +298,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
       borderColor: themeColors.divider,
       indicatorColor: Colors.black54,
       onPressed: signInWithGoogle,
-      // 구글 공식 브랜드 가이드의 다색 "G" 로고 (developers.google.com/identity 배포본)
-      child: SvgPicture.string(_googleLogoSvg, width: 22, height: 22),
+      child: const GoogleLogo(size: 22),
     );
   }
 
@@ -467,7 +454,7 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
       await _completeLogin(userProvider, user);
     } catch (e) {
       // 이 호출은 버튼 콜백에서 fire-and-forget으로 시작돼 예외를 받아줄 곳이
-      // 없다 — 소셜 경로(_runSocialLogin)와 같은 문구로 화면에 표시한다.
+      // 없다 — 다른 로그인 경로([_runLogin])와 같은 문구로 화면에 표시한다.
       _showLoginFailure(_LoginMethod.email, e);
     }
   }
@@ -496,12 +483,13 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
   }
 
   /// 로그인 수단 공통 흐름: 중복 진입 차단 → provider 캡처 → 로그인 → 마무리.
-  /// 나이 제한·정지는 공통으로 안내하고, 수단별 실패는 [handleError]에 먼저 맡긴다 —
-  /// 처리하지 않은(false) 실패만 공통 실패 문구로 보여준다.
+  /// 사용자가 그만둔 경우(취소)는 오류 문구 없이 끝내고, 나이 제한·정지는 공통으로
+  /// 안내한다. 수단별 실패는 [handleError]에 먼저 맡긴다 — 처리하지 않은(false)
+  /// 실패만 공통 실패 문구로 보여준다.
   Future<void> _runLogin({
     required _LoginMethod method,
     required Future<AppUser> Function() login,
-    required FutureOr<bool> Function(Object error) handleError,
+    Future<bool> Function(Object error)? handleError,
   }) async {
     if (_isAnyLoading) return;
     // async gap 전에 캡처 — OAuth 시트/브라우저 복귀 시 mounted가 false일 수 있음
@@ -513,130 +501,32 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
     try {
       final user = await login();
       await _completeLogin(userProvider, user);
+    } on LoginCanceledException {
+      debugPrint('[Auth] ${method.name} 로그인 취소');
     } on AgeRestrictedException {
       _showAgeRestrictedMessage();
     } on UserBannedException {
       _showBannedMessage();
     } catch (e) {
-      if (!await handleError(e)) _showLoginFailure(method, e);
+      final handled = await handleError?.call(e) ?? false;
+      if (!handled) _showLoginFailure(method, e);
     } finally {
       if (mounted) setState(() => _loadingMethod = null);
     }
   }
 
-  /// 소셜 로그인 3종(Apple/Google/Kakao) — 사용자가 그만둔 경우(취소)는 오류 문구 없이 끝낸다.
-  Future<void> _runSocialLogin({
-    required _LoginMethod method,
-    required Future<AppUser> Function() login,
-    required bool Function(Object error) isCanceled,
-  }) {
-    return _runLogin(
-      method: method,
-      login: login,
-      handleError: (e) {
-        if (!isCanceled(e)) return false;
-        debugPrint('[Auth] ${method.name} 로그인 취소');
-        return true;
-      },
-    );
-  }
+  Future<void> signInWithApple() => _runLogin(
+        method: _LoginMethod.apple,
+        login: sl<AuthService>().loginWithApple,
+      );
 
-  Future<void> signInWithApple() => _runSocialLogin(
-    method: _LoginMethod.apple,
-    login: sl<AuthService>().loginWithApple,
-    isCanceled: (e) =>
-        e is SignInWithAppleAuthorizationException &&
-        e.code == AuthorizationErrorCode.canceled,
-  );
+  Future<void> signInWithGoogle() => _runLogin(
+        method: _LoginMethod.google,
+        login: sl<AuthService>().loginWithGoogle,
+      );
 
-  Future<void> signInWithGoogle() => _runSocialLogin(
-    method: _LoginMethod.google,
-    login: sl<AuthService>().loginWithGoogle,
-    isCanceled: (e) =>
-        e is GoogleSignInException &&
-        e.code == GoogleSignInExceptionCode.canceled,
-  );
-
-  /// 카카오톡 앱/커스텀탭을 그냥 닫으면 `PlatformException(CANCELED)`, 웹 로그인
-  /// 동의 화면에서 [취소]를 누르면 리다이렉트에 `error=access_denied`가 실려
-  /// `KakaoAuthException`이 온다 — 둘 다 사용자가 그만둔 것이므로 에러 문구를
-  /// 띄우지 않는다.
-  Future<void> signInWithKakao() => _runSocialLogin(
-    method: _LoginMethod.kakao,
-    login: sl<AuthService>().loginWithKakao,
-    isCanceled: (e) =>
-        (e is PlatformException && e.code == 'CANCELED') ||
-        (e is KakaoAuthException && e.error == AuthErrorCause.accessDenied),
-  );
-}
-
-/// 소셜 로그인 원형 아이콘 버튼. [otherLoading]은 다른 수단의 로그인이 진행
-/// 중이라는 뜻으로, 이 버튼을 흐리게 표시하고 탭을 막는다.
-class _SocialIconButton extends StatelessWidget {
-  const _SocialIconButton({
-    required this.label,
-    required this.isLoading,
-    required this.otherLoading,
-    required this.backgroundColor,
-    required this.indicatorColor,
-    required this.onPressed,
-    required this.child,
-    this.borderColor,
-  });
-
-  final String label;
-  final bool isLoading;
-  final bool otherLoading;
-  final Color backgroundColor;
-  final Color? borderColor;
-  final Color indicatorColor;
-  final VoidCallback onPressed;
-  final Widget child;
-
-  static const _size = 50.0;
-
-  bool get _disabled => isLoading || otherLoading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      button: true,
-      child: IgnorePointer(
-        ignoring: _disabled,
-        child: Opacity(
-          opacity: otherLoading ? 0.5 : 1.0,
-          child: Material(
-            color: backgroundColor,
-            shape: CircleBorder(
-              side: borderColor != null ? BorderSide(color: borderColor!) : BorderSide.none,
-            ),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                onPressed();
-              },
-              child: SizedBox(
-                width: _size,
-                height: _size,
-                child: Center(
-                  child: isLoading
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: indicatorColor,
-                          ),
-                        )
-                      : child,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> signInWithKakao() => _runLogin(
+        method: _LoginMethod.kakao,
+        login: sl<AuthService>().loginWithKakao,
+      );
 }

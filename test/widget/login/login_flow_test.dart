@@ -11,7 +11,6 @@ import 'package:feple/provider/user_provider.dart';
 import 'package:feple/service/auth_service.dart';
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
@@ -158,7 +157,7 @@ void main() {
 
     testWidgets('카카오 로그인을 취소하면 오류 문구를 띄우지 않는다', (tester) async {
       when(() => authService.loginWithKakao())
-          .thenAnswer((_) async => throw PlatformException(code: 'CANCELED'));
+          .thenAnswer((_) async => throw const LoginCanceledException());
       await openLogin(tester);
 
       await tapKakao(tester);
@@ -169,7 +168,7 @@ void main() {
 
     testWidgets('카카오 로그인이 취소가 아닌 이유로 실패하면 오류 문구를 띄운다', (tester) async {
       when(() => authService.loginWithKakao())
-          .thenAnswer((_) async => throw PlatformException(code: 'ERROR'));
+          .thenAnswer((_) async => throw Exception('kakao failed'));
       await openLogin(tester);
 
       await tapKakao(tester);

@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../common/exception/auth_exchange_exception.dart';
 import '../../model/user_model.dart' as app;
 import 'auth_token_exchanger.dart';
+import 'cancelable_login.dart';
 import 'firebase_id_token.dart';
 
 /// Google Sign-In → Firebase credential 교환 흐름.
@@ -32,9 +34,17 @@ class GoogleLoginProvider {
     }
   }
 
+  @visibleForTesting
+  static bool isCanceled(Object error) =>
+      error is GoogleSignInException &&
+      error.code == GoogleSignInExceptionCode.canceled;
+
   Future<app.AppUser> login() async {
     await _ensureInitialized();
-    final account = await GoogleSignIn.instance.authenticate();
+    final account = await runCancelableLogin(
+      GoogleSignIn.instance.authenticate,
+      isCanceled: isCanceled,
+    );
     final idToken = account.authentication.idToken;
     if (idToken == null) {
       throw AuthExchangeException('Google ID token missing');

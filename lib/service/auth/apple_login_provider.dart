@@ -8,6 +8,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../model/user_model.dart' as app;
 import 'auth_token_exchanger.dart';
+import 'cancelable_login.dart';
 import 'firebase_id_token.dart';
 
 const _nonceCharset =
@@ -30,14 +31,22 @@ class AppleLoginProvider {
 
   final AuthTokenExchanger _tokenExchanger;
 
+  @visibleForTesting
+  static bool isCanceled(Object error) =>
+      error is SignInWithAppleAuthorizationException &&
+      error.code == AuthorizationErrorCode.canceled;
+
   Future<app.AppUser> login() async {
     final rawNonce = _generateNonce();
-    final appleCredential = await SignInWithApple.getAppleIDCredential(
-      scopes: [
-        AppleIDAuthorizationScopes.email,
-        AppleIDAuthorizationScopes.fullName,
-      ],
-      nonce: _sha256OfString(rawNonce),
+    final appleCredential = await runCancelableLogin(
+      () => SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+        nonce: _sha256OfString(rawNonce),
+      ),
+      isCanceled: isCanceled,
     );
 
     final oauthCredential = OAuthProvider('apple.com').credential(

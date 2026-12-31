@@ -426,13 +426,16 @@ void main() {
           fallbackLocale: const Locale('ko'),
           path: 'assets/translations',
           useOnlyLangCode: true,
-          child: CustomThemeHolder(
-            theme: CustomTheme.light,
-            changeTheme: (_) {},
-            child: MaterialApp(
-              home: Scaffold(
-                body: SingleChildScrollView(
-                  child: FestivalPoster(poster: _poster(id: 1, title: '최신 제목')),
+          child: ChangeNotifierProvider<UserProvider>.value(
+            value: mockUserProvider,
+            child: CustomThemeHolder(
+              theme: CustomTheme.light,
+              changeTheme: (_) {},
+              child: MaterialApp(
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: FestivalPoster(poster: _poster(id: 1, title: '최신 제목')),
+                  ),
                 ),
               ),
             ),

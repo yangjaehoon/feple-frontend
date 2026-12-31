@@ -341,7 +341,9 @@ class _LoginScreenState extends State<LoginScreen> with NavigationGuard {
     // 한다 — AutofillGroup만 선언하고 이걸 호출하지 않으면 힌트가 반쪽이 된다.
     TextInput.finishAutofillContext();
     await userProvider.setUser(user);
-    unawaited(FcmService.instance.initWithRationale());
+    // 생년월일 확인 전이면 서버가 토큰 등록을 거부하므로, 등록은 확인을 마친 뒤로 미룬다.
+    unawaited(FcmService.instance
+        .initWithRationale(registerToken: !user.ageVerificationRequired));
     _popToLoginCaller();
   }
 

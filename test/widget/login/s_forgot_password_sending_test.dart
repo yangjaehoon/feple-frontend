@@ -11,7 +11,9 @@ import 'login_test_harness.dart';
 
 /// 메일 발송 응답을 테스트가 원하는 시점까지 붙잡아 두는 fake.
 class _PendingResetAuthPlatform extends FakeFirebaseAuthPlatform {
-  final response = Completer<void>();
+  /// testWidgets 본문 안에서 만들어 넣어야 한다 — setUpAll에서 만들면 fake async
+  /// 영역 밖의 Future라 `pump`로 완료가 전달되지 않는다.
+  late Completer<void> response;
   int sendCount = 0;
 
   @override
@@ -40,6 +42,7 @@ void main() {
   tearDown(tearDownSecureStorageMock);
 
   testWidgets('전송 중 키보드 완료를 다시 눌러도 메일은 한 번만 보낸다', (tester) async {
+    fakeAuth.response = Completer<void>();
     await pumpLoginScreen(
       tester,
       const ForgotPasswordScreen(initialEmail: 'user@example.com'),

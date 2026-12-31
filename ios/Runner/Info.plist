@@ -74,6 +74,13 @@
 		<string>페스티벌 일정을 기기 캘린더에 저장하기 위해 캘린더 접근 권한이 필요합니다.</string>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
+		<!-- App Store의 '언어' 항목과 시스템 언어 선택이 이 목록을 본다. 없으면 Flutter 앱은
+		     번역(assets/translations)이 있어도 '영어'로만 표시된다. -->
+		<key>CFBundleLocalizations</key>
+		<array>
+			<string>ko</string>
+			<string>en</string>
+		</array>
 		<key>CFBundleDisplayName</key>
 		<string>FEPLE</string>
 		<key>CFBundleExecutable</key>

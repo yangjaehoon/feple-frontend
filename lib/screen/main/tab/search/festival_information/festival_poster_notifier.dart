@@ -46,6 +46,7 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
   bool ratingLoaded = false;
   bool ratingLoadFailed = false;
   int? certId;
+  bool _certificationLoaded = false;
   int? myRating;
   String? myReview;
   List<TicketLink> ticketLinks = const [];
@@ -140,6 +141,7 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
     _like.reset();
     _attending.reset();
     _applyCertification(MyCertificationStatus.none);
+    _certificationLoaded = false;
     final loading = isGuest ? null : _loadMemberState();
     // 위젯의 didChangeDependencies에서 불리는데, 다른 라우트에 떠 있는 후기 시트도
     // 이 알림을 듣는다 — 빌드 도중에 알리지 않도록 한 박자 늦춘다.
@@ -187,12 +189,19 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
     await BoolPreferenceItem(_descPrefKey, true).set(expanded);
   }
 
+  /// 내 인증 상태를 알고 있으면 true. 모르면 조회하고, 그래도 알아내지 못하면 false.
+  Future<bool> ensureCertificationLoaded() async {
+    if (!_certificationLoaded) await loadMyCertificationStatus();
+    return _certificationLoaded;
+  }
+
   Future<void> loadMyCertificationStatus() async {
     final requestedFor = _userId;
     try {
       final detail = await certService.getMyCertificationStatus(festivalId);
       if (requestedFor != _userId) return; // 기다리는 사이 계정이 바뀌었다
       _applyCertification(detail);
+      _certificationLoaded = true;
       safeNotify();
       _pingActionButtons();
     } catch (e) {
@@ -253,12 +262,15 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
     }
   }
 
-  Future<void> toggleLike() async {
+  Future<void> toggleLike() => setLiked(!liked);
+
+  /// [wanted]는 사용자가 누른 순간 화면에 보이던 값의 반대. 로그인을 거치는 사이 실제
+  /// 값이 도착해 이미 [wanted]와 같아졌으면 아무 요청도 보내지 않는다.
+  Future<void> setLiked(bool wanted) async {
     if (isTogglingLike) return;
     isTogglingLike = true;
     unawaited(HapticFeedback.lightImpact());
     try {
-      final wanted = !liked; // 조회로 liked가 바뀌기 전, 사용자가 원한 상태
       if (!await _like.ensureLoaded()) {
         onError?.call('like_failed');
         return;
@@ -284,12 +296,14 @@ class FestivalPosterNotifier extends SafeChangeNotifier {
     }
   }
 
-  Future<void> toggleAttending() async {
+  Future<void> toggleAttending() => setAttending(!attending);
+
+  /// [wanted]의 의미는 [setLiked]와 같다.
+  Future<void> setAttending(bool wanted) async {
     if (isTogglingAttend) return;
     isTogglingAttend = true;
     unawaited(HapticFeedback.lightImpact());
     try {
-      final wanted = !attending; // 조회로 attending이 바뀌기 전, 사용자가 원한 상태
       if (!await _attending.ensureLoaded()) {
         onError?.call('attend_failed');
         return;

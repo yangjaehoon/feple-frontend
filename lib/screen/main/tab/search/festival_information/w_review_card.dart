@@ -82,12 +82,12 @@ class _ReviewCardState extends State<ReviewCard> {
 
   Future<void> _toggleLike() async {
     if (_isSubmitting) return;
+    final wantLiked = !_likedByMe; // 다시 받아 값이 바뀌기 전, 사용자가 원한 상태
     if (!await ensureLoggedIn(context)) return;
     if (!mounted || _isSubmitting) return;
     unawaited(HapticFeedback.lightImpact());
     _isSubmitting = true;
     try {
-      final wantLiked = !_likedByMe;
       if (!await _syncMyLike() || !mounted) return;
       if (_likedByMe != wantLiked) await _submitLikeToggle();
     } finally {

@@ -44,6 +44,7 @@ class FestivalPosterState extends State<FestivalPoster>
   late final FestivalPosterNotifier _notifier;
   bool _isSheetOpen = false;
   bool _isSharing = false;
+  bool _isSubmittingCertification = false;
 
   @override
   void initState() {
@@ -125,6 +126,18 @@ class FestivalPosterState extends State<FestivalPoster>
     if (await _ensureMember()) _withHaptic(fn);
   }
 
+  // 누른 순간 원한 상태를 로그인 전에 정해 둔다 — 로그인하는 사이 내 상태가 도착하면
+  // 그때의 반대값은 사용자가 원한 것과 달라진다.
+  VoidCallback _likeToggle() {
+    final wanted = !_notifier.liked;
+    return () => _notifier.setLiked(wanted);
+  }
+
+  VoidCallback _attendingToggle() {
+    final wanted = !_notifier.attending;
+    return () => _notifier.setAttending(wanted);
+  }
+
   // 포스터 이미지+정보를 합성한 카드 이미지와 앱 링크를 텍스트와 함께 공유한다.
   // 카드 생성이 실패해도(네트워크 오류 등) 텍스트+링크만으로는 공유되게 한다.
   Future<void> _shareFestival() async {
@@ -173,18 +186,29 @@ class FestivalPosterState extends State<FestivalPoster>
       _openSheet(TicketLinkSheet(links: _notifier.ticketLinks));
 
   Future<void> _submitCertification() async {
-    final wasGuest = _notifier.isGuest;
-    if (!await _ensureMember() || !mounted) return;
-    if (wasGuest) {
-      // 방금 로그인한 계정이 이미 인증했거나 심사 중이면 제출 시트 대신 안내한다
-      await _notifier.loadMyCertificationStatus();
+    if (_isSubmittingCertification) return;
+    _isSubmittingCertification = true;
+    try {
+      if (!await _ensureMember() || !mounted) return;
+      final loaded = await _notifier.ensureCertificationLoaded();
       if (!mounted) return;
+      if (!loaded) {
+        context.showErrorSnackbar('err_fetch_data'.tr());
+        return;
+      }
+      // 방금 로그인한 계정이 이미 인증했거나 심사 중이면 제출 시트 대신 안내한다
       final noticeKey = _notifier.certState.noticeKey;
       if (noticeKey != null) {
         context.showInfoSnackbar(noticeKey.tr());
         return;
       }
+      await _showCertificationSheet();
+    } finally {
+      _isSubmittingCertification = false;
     }
+  }
+
+  Future<void> _showCertificationSheet() async {
     await showAppBottomSheet(
       context,
       builder: (ctx) => CertificationBottomSheet(
@@ -224,7 +248,7 @@ class FestivalPosterState extends State<FestivalPoster>
                       heroTag: widget.heroTag,
                       onKakaoMap: _openKakaoMap,
                       onToggleAttending: () =>
-                          _withLoginAndHaptic(_notifier.toggleAttending),
+                          _withLoginAndHaptic(_attendingToggle()),
                       onShowReviews: _showReviews,
                     ),
                     Padding(
@@ -237,7 +261,7 @@ class FestivalPosterState extends State<FestivalPoster>
                           certState: _notifier.certState,
                           ticketLinks: _notifier.ticketLinks,
                           onToggleLike: () =>
-                              _withLoginAndHaptic(_notifier.toggleLike),
+                              _withLoginAndHaptic(_likeToggle()),
                           onShare: _shareFestival,
                           onWeather: _showWeather,
                           onCalendar: _addToCalendar,

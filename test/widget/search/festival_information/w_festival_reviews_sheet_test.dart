@@ -328,10 +328,14 @@ void main() {
     verifyNever(() => mockService.toggleReviewLike(any()));
   });
 
-  testWidgets('게스트로 연 뒤 로그인해 좋아요하지 않은 후기를 누르면 좋아요한다', (tester) async {
+  testWidgets('로그인하는 사이 새 후기가 올라와 자리가 밀려도 누른 후기를 좋아요한다', (tester) async {
     when(() => mockUserProvider.currentUserId).thenReturn(null);
     when(() => mockService.getFestivalReviews(1, page: 0)).thenAnswer(
-      (_) async => _page(ratingCount: 1, reviews: [_review(likeCount: 9)]),
+      (_) async => _page(ratingCount: 1, reviews: [
+        if (mockUserProvider.currentUserId != null)
+          _review(reviewId: 2, likeCount: 20),
+        _review(likeCount: 9),
+      ]),
     );
     when(() => mockService.toggleReviewLike(1)).thenAnswer((_) async {});
     await pump(tester);

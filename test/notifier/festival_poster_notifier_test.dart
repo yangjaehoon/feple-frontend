@@ -92,6 +92,22 @@ void main() {
       verify(() => mockFestivalInteractionService.isLiked(5)).called(1);
     });
 
+    test('로그인하는 사이 내 상태가 먼저 도착해도, 누를 때 원한 상태와 같으면 요청하지 않는다', () async {
+      stubMember(liked: true, attending: true);
+      final notifier = make(5, userId: null);
+      final wantLiked = !notifier.liked;
+      final wantAttending = !notifier.attending;
+
+      await notifier.updateUser(1);
+      await notifier.setLiked(wantLiked);
+      await notifier.setAttending(wantAttending);
+
+      expect(notifier.liked, true);
+      expect(notifier.attending, true);
+      verifyNever(() => mockFestivalInteractionService.toggleLike(any()));
+      verifyNever(() => mockFestivalInteractionService.toggleAttending(any()));
+    });
+
     test('좋아요하지 않은 페스티벌이면 좋아요한다', () async {
       stubMember();
       when(() => mockFestivalInteractionService.toggleLike(5))

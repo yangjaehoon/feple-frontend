@@ -55,6 +55,7 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
 
   // 게스트로 받은 목록에는 내 좋아요 여부가 없다 ([_reloadAsMember]).
   bool _loadedAsGuest = false;
+  Future<void>? _memberReload;
 
   double _averageRating = 0;
   int _ratingCount = 0;
@@ -180,7 +181,11 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
 
   /// 시트를 연 뒤 로그인했으면, 지금까지 펼친 목록을 화면을 비우지 않고 다시 받아 내
   /// 좋아요 여부를 채운다. 새 목록이 화면(각 [ReviewCard])에 반영된 뒤 완료된다.
-  Future<void> _reloadAsMember() async {
+  /// 여러 카드가 겹쳐 불러도 한 번의 조회를 함께 기다린다.
+  Future<void> _reloadAsMember() => _memberReload ??=
+      _fetchLoadedPagesAgain().whenComplete(() => _memberReload = null);
+
+  Future<void> _fetchLoadedPagesAgain() async {
     final generation = ++_loadGeneration;
     setState(() => _isLoadingMore = false);
     final lastPage = _page;
@@ -284,6 +289,12 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
           bottom: MediaQuery.paddingOf(context).bottom + 24,
         ),
         itemCount: headerCount + reviewCount,
+        // 다시 받은 목록에서 후기의 자리가 바뀌어도 카드의 진행 중인 좋아요가 유지되게 한다
+        findChildIndexCallback: (key) {
+          final index =
+              _reviews.indexWhere((r) => key == ValueKey(r.reviewId));
+          return index < 0 ? null : headerCount + index;
+        },
         itemBuilder: (context, index) {
           if (index == 0) {
             return ReviewsMyRatingCta(
@@ -310,9 +321,9 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
           if (reviewIndex < _reviews.length) {
             final review = _reviews[reviewIndex];
             return AnimatedListItem(
+              key: ValueKey(review.reviewId),
               index: reviewIndex,
               child: ReviewCard(
-                key: ValueKey(review.reviewId),
                 review: review,
                 colors: colors,
                 certService: widget.certService,

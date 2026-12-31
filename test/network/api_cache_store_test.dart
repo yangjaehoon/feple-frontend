@@ -282,6 +282,20 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/festivals/3/setlist'), isNotNull); // 유지
     });
 
+    test('페스티벌 참석 → 참석 인원이 담긴 상세도 삭제하고, 다른 페스티벌과 하위 경로는 유지', () async {
+      const base = 'http://api/festivals';
+      await ApiCacheStore.put('$base/1', {'attendingCount': 3});
+      await ApiCacheStore.put('$base/11', {'attendingCount': 3});
+      await ApiCacheStore.put('$base/1/timetable', []);
+
+      await ApiCacheStore.invalidateFor('$base/1/attending');
+
+      expect(ApiCacheStore.getSync('$base/1'), isNull);
+      expect(await ApiCacheStore.get('$base/1'), isNull); // 디스크에서도 삭제
+      expect(ApiCacheStore.getSync('$base/11'), isNotNull);
+      expect(ApiCacheStore.getSync('$base/1/timetable'), isNotNull);
+    });
+
     test('페스티벌 참석 → attending 캐시만 삭제', () async {
       await ApiCacheStore.put('http://api/festivals/1/attending', false);
       await ApiCacheStore.put('http://api/festivals/1/liked', true); // 무관

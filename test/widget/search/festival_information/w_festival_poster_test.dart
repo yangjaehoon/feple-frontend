@@ -529,6 +529,19 @@ void main() {
     });
   });
 
+  testWidgets('내 인증 상태를 불러오지 못하면 인증 시트를 열지 않고 실패를 알린다', (tester) async {
+    when(() => mockCertService.getMyCertificationStatus(1))
+        .thenThrow(Exception('err'));
+    await pump(tester, poster: _poster(id: 1));
+
+    await tester.tap(find.text('action_cert'.tr()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(CertificationBottomSheet), findsNothing);
+    expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+  });
+
   testWidgets('리뷰 시트를 닫으면 내 별점을 다시 불러온다', (tester) async {
     await pump(tester, poster: _poster(id: 1));
     clearInteractions(mockCertService);

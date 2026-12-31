@@ -41,6 +41,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _onSend() async {
+    // 버튼은 전송 중 비활성화되지만 키보드 '완료'(onSubmitted)는 그대로 들어온다.
+    if (_isSending) return;
     final email = _emailController.text.trim();
     final emailError = EmailValidator.validate(email);
     if (emailError != null) {

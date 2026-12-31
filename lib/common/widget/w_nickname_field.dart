@@ -75,7 +75,7 @@ class NicknameFieldState extends State<NicknameField> {
         nickname,
         excludeUserId: widget.excludeUserId,
       );
-      if (!mounted) return;
+      if (!mounted || _isOutdated(nickname)) return;
       final localizedMsg = result.available
           ? 'nickname_available'.tr()
           : switch (result.code) {
@@ -88,11 +88,17 @@ class NicknameFieldState extends State<NicknameField> {
       _lastChecked = nickname;
     } catch (e) {
       debugPrint('[NicknameField] check failed: $e');
-      if (mounted) _setResult(false, 'nickname_check_error'.tr());
+      if (mounted && !_isOutdated(nickname)) {
+        _setResult(false, 'nickname_check_error'.tr());
+      }
     } finally {
       if (mounted) setState(() => _isChecking = false);
     }
   }
+
+  /// 확인 요청을 보낸 뒤 입력이 바뀌었는지 — 바뀌었으면 도착한 결과는 지금 닉네임의
+  /// 것이 아니므로 버린다.
+  bool _isOutdated(String checkedNickname) => currentNickname != checkedNickname;
 
   void _setResult(bool? avail, String msg) {
     setState(() {

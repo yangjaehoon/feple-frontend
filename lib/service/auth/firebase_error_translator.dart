@@ -16,6 +16,7 @@ class FirebaseErrorTranslator {
         return 'auth_err_weak_password';
       case 'invalid-email':
         return 'auth_err_invalid_email_format';
+      case 'network-request-failed':
       case 'unknown':
         return 'auth_err_network_error';
       default:

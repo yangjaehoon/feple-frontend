@@ -8,6 +8,7 @@ import 'package:feple/model/followed_artist.dart';
 import 'package:feple/model/nickname_check_result.dart';
 import 'package:feple/model/user_model.dart';
 import 'package:feple/model/withdrawal_reason.dart';
+import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
 
 class UserService {
@@ -16,10 +17,16 @@ class UserService {
     return AppUser.fromJson(extractJsonMap(response.data));
   }
 
+  /// 토큰의 주인을 서버에 확인한다. 캐시로 먼저 답하면 옛 프로필이 되살아나고 죽은
+  /// 토큰도 걸러지지 않으므로 항상 서버에 묻는다. 오프라인일 때의 캐시 폴백은 남긴다 —
+  /// 기기에 저장된 유저 정보가 없을 때 세션을 복구할 유일한 수단이다.
   Future<AppUser> fetchUserFromToken(String token) async {
     final response = await DioClient.dio.get(
       '/users/me',
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
+      options: Options(
+        headers: {'Authorization': 'Bearer $token'},
+        extra: const {'refresh': true},
+      ),
     );
     return AppUser.fromJson(extractJsonMap(response.data));
   }
@@ -73,6 +80,8 @@ class UserService {
         'nickname': nickname,
         'excludeUserId': ?excludeUserId,
       },
+      // 그 사이 다른 사람이 가져갔을 수 있어 매번 서버에 묻는다
+      options: Options(extra: const {skipCacheExtraKey: true}),
     );
     return NicknameCheckResult.fromJson(response.data as Map<String, dynamic>);
   }

@@ -53,6 +53,32 @@ void main() {
       await expectLater(service.fetchUser(1), throwsA(isA<FormatException>()));
     });
 
+    // ── 항상 서버에 묻는 조회 ─────────────────────────────────────────────
+
+    test('fetchUserFromToken은 매번 서버에 물어 바뀐 프로필을 돌려준다', () async {
+      for (final nickname in ['old', 'new']) {
+        server.enqueue(
+          body: '{"id":1,"nickname":"$nickname","level":"BRONZE"}',
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      expect((await service.fetchUserFromToken('t')).nickname, 'old');
+      expect((await service.fetchUserFromToken('t')).nickname, 'new');
+    });
+
+    test('checkNicknameAvailability는 같은 닉네임도 매번 서버에 묻는다', () async {
+      for (final available in [true, false]) {
+        server.enqueue(
+          body: '{"available":$available}',
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      expect((await service.checkNicknameAvailability('nick')).available, true);
+      expect((await service.checkNicknameAvailability('nick')).available, false);
+    });
+
     // ── fetchFollowingArtists ──────────────────────────────────────────────
 
     test('fetchFollowingArtists parses artist list', () async {

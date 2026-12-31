@@ -27,6 +27,10 @@ bool _isNetworkError(DioException e) {
           e.type == DioExceptionType.unknown);
 }
 
+/// 응답을 캐시에 저장하거나 캐시로 폴백해도 되는 요청인지.
+bool _isCacheable(RequestOptions options) =>
+    options.method == 'GET' && options.extra[skipCacheExtraKey] != true;
+
 const _httpTooManyRequests = 429;
 
 /// refresh 요청 실패가 "일시적"인지(타임아웃·연결오류·요청 한도 초과·서버 5xx)
@@ -250,7 +254,9 @@ class _AuthAndSwrInterceptor extends Interceptor {
     // 첫 방문(캐시 없음)이나 오프라인 fallback은 _ResponseCacheInterceptor가 처리
     // 단, 사용자가 명시적으로 최신화를 요청한 흐름(withForcedRefresh)이나
     // per-request로 refresh 플래그를 준 경우엔 캐시를 건너뛰고 실제 네트워크로 나감
-    final forced = isForcedRefreshZone || options.extra['refresh'] == true;
+    final forced = isForcedRefreshZone ||
+        options.extra['refresh'] == true ||
+        options.extra[skipCacheExtraKey] == true;
     if (options.method == 'GET' && !forced) {
       final cached = ApiCacheStore.getSync(options.uri.toString());
       if (cached != null) {
@@ -391,7 +397,7 @@ class _AuthAndSwrInterceptor extends Interceptor {
       final response = await DioClient._plainDio.fetch(opts);
       // _plainDio는 인터셉터가 없어 _ResponseCacheInterceptor를 안 타므로
       // 재시도로 받은 GET 응답이 캐시에 남지 않는다 → 여기서 직접 기록
-      if (opts.method == 'GET' && response.statusCode == 200) {
+      if (_isCacheable(opts) && response.statusCode == 200) {
         await ApiCacheStore.put(opts.uri.toString(), response.data);
       }
       handler.resolve(response);
@@ -410,7 +416,7 @@ class _ResponseCacheInterceptor extends Interceptor {
   void onResponse(Response response, ResponseInterceptorHandler handler) async {
     final method = response.requestOptions.method;
     final url = response.requestOptions.uri.toString();
-    if (method == 'GET' && response.statusCode == 200) {
+    if (_isCacheable(response.requestOptions) && response.statusCode == 200) {
       await ApiCacheStore.put(url, response.data);
     } else if (method != 'GET') {
       await ApiCacheStore.invalidateFor(url);
@@ -421,7 +427,7 @@ class _ResponseCacheInterceptor extends Interceptor {
   @override
   void onError(DioException error, ErrorInterceptorHandler handler) async {
     // 네트워크 에러 + 메모리 캐시도 없을 때 → SharedPreferences에서 복구
-    if (_isNetworkError(error) && error.requestOptions.method == 'GET') {
+    if (_isNetworkError(error) && _isCacheable(error.requestOptions)) {
       final url = error.requestOptions.uri.toString();
       final cached = await ApiCacheStore.get(url);
       if (cached != null) {

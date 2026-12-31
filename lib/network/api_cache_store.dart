@@ -3,6 +3,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// 응답 캐시를 전혀 쓰지 않을 GET 요청에 붙이는 `RequestOptions.extra` 키 —
+/// 읽기·저장·오프라인 폴백을 모두 건너뛴다. 옛 응답을 보여주느니 실패하는 편이
+/// 나은 요청(닉네임 중복확인 등)에 쓴다. 최신화만 필요하고 오프라인일 땐
+/// 캐시로 폴백해도 되면 `refresh` 플래그를 쓴다.
+const skipCacheExtraKey = 'skipCache';
+
 /// DioClient 인터셉터에 연결되는 범용 GET 응답 캐시 (URL 문자열 → raw JSON).
 /// 모든 GET 요청에 자동 적용되며 호출부 수정이 필요 없다 (SWR 스타일).
 /// - 1차: 앱 메모리 (동기 조회, 앱 재시작 시 초기화, LRU 상한 있음)
@@ -214,9 +220,17 @@ class ApiCacheStore {
     (RegExp(r'/comments'), (_) => ['/comments']),
     (RegExp(r'/notifications'), (_) => ['/notifications']),
     (RegExp(r'/certifications'), (_) => ['/certifications']),
+    // 업로드 URL 발급일 뿐 일기는 그대로 — 이어지는 업로드가 실패해도 목록은 남아야 한다
+    (RegExp(r'/diaries/presign'), (_) => const <String>[]),
+    // 내 목록·상세뿐 아니라 프로필의 공개 일기 목록에도 함께 노출된다
+    (RegExp(r'/diaries'), (_) => ['/diaries']),
+    // 나이 확인 여부는 유저 응답에 담기는데 이 URL에는 유저 id가 없다
+    (RegExp(r'/auth/age-verification'), (_) => ['/users']),
     (RegExp(r'/users/(\d+)/block'), (m) =>
         ['/users/${m.group(1)}', '/users/blocked', '/posts', '/comments']),
-    (RegExp(r'/users/(me|\d+)'), (m) => ['/users/${m.group(1)}']),
+    // 내 프로필은 /users/me로도 캐시된다
+    (RegExp(r'/users/(me|\d+)'),
+        (m) => ['/users/${m.group(1)}', '/users/me']),
   ];
 
   static List<String> _invalidationPatterns(String url) {

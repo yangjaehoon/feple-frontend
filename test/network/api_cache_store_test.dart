@@ -295,12 +295,50 @@ void main() {
 
     test('프로필 수정 → 해당 유저 캐시 삭제', () async {
       await ApiCacheStore.put('http://api/users/10', {'nickname': '구닉네임'});
+      await ApiCacheStore.put('http://api/users/me', {'nickname': '구닉네임'});
       await ApiCacheStore.put('http://api/users/20', {'nickname': '다른유저'}); // 무관
 
       await ApiCacheStore.invalidateFor('http://api/users/10/bio');
 
       expect(ApiCacheStore.getSync('http://api/users/10'), isNull);
+      expect(ApiCacheStore.getSync('http://api/users/me'), isNull);
       expect(ApiCacheStore.getSync('http://api/users/20'), isNotNull); // 유지
+    });
+
+    test('일기 작성·수정·삭제 → 내 목록·상세·공개 목록 캐시 삭제', () async {
+      for (final mutation in ['/diaries', '/diaries/7']) {
+        await ApiCacheStore.put('http://api/diaries/mine', []);
+        await ApiCacheStore.put('http://api/diaries/mine?festivalId=1', []);
+        await ApiCacheStore.put('http://api/diaries/7', {'content': '옛 내용'});
+        await ApiCacheStore.put('http://api/diaries/user/10/public?page=0', {});
+        await ApiCacheStore.put('http://api/festivals/1', {'title': '페스'}); // 무관
+
+        await ApiCacheStore.invalidateFor('http://api$mutation');
+
+        expect(ApiCacheStore.getSync('http://api/diaries/mine'), isNull);
+        expect(ApiCacheStore.getSync('http://api/diaries/mine?festivalId=1'), isNull);
+        expect(ApiCacheStore.getSync('http://api/diaries/7'), isNull);
+        expect(ApiCacheStore.getSync('http://api/diaries/user/10/public?page=0'), isNull);
+        expect(ApiCacheStore.getSync('http://api/festivals/1'), isNotNull); // 유지
+      }
+    });
+
+    test('일기 사진 업로드 URL 발급은 일기 캐시를 지우지 않는다', () async {
+      await ApiCacheStore.put('http://api/diaries/mine', []);
+
+      await ApiCacheStore.invalidateFor('http://api/diaries/presign');
+
+      expect(ApiCacheStore.getSync('http://api/diaries/mine'), isNotNull);
+    });
+
+    test('나이 확인 → 유저 캐시 삭제 (확인 전 프로필이 되살아나지 않도록)', () async {
+      await ApiCacheStore.put('http://api/users/10', {'nickname': '나'});
+      await ApiCacheStore.put('http://api/festivals/1', {'title': '페스'}); // 무관
+
+      await ApiCacheStore.invalidateFor('http://api/auth/age-verification');
+
+      expect(ApiCacheStore.getSync('http://api/users/10'), isNull);
+      expect(ApiCacheStore.getSync('http://api/festivals/1'), isNotNull); // 유지
     });
 
     test('조회수(view)는 무효화 패턴 없음 — 다른 캐시 영향 없음', () async {

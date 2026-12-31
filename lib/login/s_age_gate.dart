@@ -6,6 +6,7 @@ import 'package:feple/common/widget/w_auth_header_text.dart';
 import 'package:feple/common/widget/w_icon_circle.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:feple/common/widget/w_support_link_row.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/login/w_centered_error_text.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/service/auth_service.dart';
@@ -74,7 +75,7 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
       _error = null;
     });
     try {
-      await AuthService.instance.submitBirthDate(birthDate);
+      await sl<AuthService>().submitBirthDate(birthDate);
       if (mounted) widget.onVerified();
     } on AgeRestrictedException {
       if (mounted) {

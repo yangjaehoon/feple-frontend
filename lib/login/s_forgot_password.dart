@@ -3,6 +3,7 @@ import 'package:feple/common/util/email_validator.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_app_text_field.dart';
 import 'package:feple/common/widget/w_auth_header_text.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/login/w_auth_back_app_bar.dart';
 import 'package:feple/login/w_form_error_text.dart';
 import 'package:feple/common/widget/w_icon_circle.dart';
@@ -55,7 +56,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _isSending = true;
     });
     try {
-      await AuthService.instance.sendPasswordReset(email);
+      await sl<AuthService>().sendPasswordReset(email);
       if (!mounted) return;
       setState(() => _sent = true);
     } on FirebaseAuthException catch (e) {
@@ -68,7 +69,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         setState(() => _sent = true);
         return;
       }
-      final msg = AuthService.instance.firebaseErrorKey(e.code).tr();
+      final msg = sl<AuthService>().firebaseErrorKey(e.code).tr();
       setState(() {
         if (e.code == 'invalid-email') {
           _emailError = msg;

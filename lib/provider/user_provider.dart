@@ -131,11 +131,11 @@ class UserProvider with ChangeNotifier {
         runIgnoringErrors('[UserProvider] 리프레시 토큰 취소 실패', () async {
           final refreshToken = await TokenStore.readRefreshToken();
           if (refreshToken != null) {
-            await AuthService.instance.revokeRefreshToken(refreshToken);
+            await sl<AuthService>().revokeRefreshToken(refreshToken);
           }
         }),
-        runIgnoringErrors('[UserProvider] FCM 정리 실패', () => FcmService.instance.stop()),
-        runIgnoringErrors('[UserProvider] signOut 실패', () => AuthService.instance.signOut()),
+        runIgnoringErrors('[UserProvider] FCM 정리 실패', () => sl<FcmService>().stop()),
+        runIgnoringErrors('[UserProvider] signOut 실패', () => sl<AuthService>().signOut()),
       ]);
       await Future.wait([
         runIgnoringErrors('[UserProvider] 토큰 삭제 실패', TokenStore.clear),

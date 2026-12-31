@@ -7,6 +7,8 @@ import 'package:feple/model/user_model.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/notification/notification_count_notifier.dart';
+import 'package:feple/service/auth_service.dart';
+import 'package:feple/service/fcm_service.dart';
 import 'package:feple/service/notification_countable.dart';
 import 'package:feple/service/user_service.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
@@ -16,6 +18,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockUserService extends Mock implements UserService {}
+
+class MockAuthService extends Mock implements AuthService {}
+
+class MockFcmService extends Mock implements FcmService {}
 
 class MockNotificationCountable extends Mock implements NotificationCountable {}
 
@@ -520,6 +526,61 @@ void main() {
       final beforeLogout = provider.authGeneration;
       await provider.logout();
       expect(provider.authGeneration, greaterThan(beforeLogout));
+    });
+  });
+
+  group('logout 외부 세션 정리', () {
+    late MockAuthService authService;
+    late MockFcmService fcmService;
+
+    setUp(() {
+      authService = MockAuthService();
+      fcmService = MockFcmService();
+      when(() => authService.revokeRefreshToken(any())).thenAnswer((_) async {});
+      when(() => authService.signOut()).thenAnswer((_) async {});
+      when(() => fcmService.stop()).thenAnswer((_) async {});
+      sl.registerSingleton<AuthService>(authService);
+      sl.registerSingleton<FcmService>(fcmService);
+    });
+
+    tearDown(() {
+      sl.unregister<AuthService>();
+      sl.unregister<FcmService>();
+    });
+
+    Future<UserProvider> makeLoggedIn() async {
+      final provider = await make();
+      await TokenStore.saveAccessToken(_testToken);
+      await TokenStore.saveRefreshToken('refresh-token');
+      await provider.setUser(_user());
+      return provider;
+    }
+
+    test('리프레시 토큰 취소·FCM 정리·signOut을 모두 부르고 로컬 세션을 비운다', () async {
+      final provider = await makeLoggedIn();
+
+      await provider.logout();
+
+      verify(() => authService.revokeRefreshToken('refresh-token')).called(1);
+      verify(() => fcmService.stop()).called(1);
+      verify(() => authService.signOut()).called(1);
+      expect(provider.user, isNull);
+      expect(_storage, isEmpty);
+    });
+
+    test('외부 정리가 모두 실패해도 로컬 세션은 비운다', () async {
+      when(() => authService.revokeRefreshToken(any()))
+          .thenAnswer((_) async => throw Exception('revoke failed'));
+      when(() => authService.signOut())
+          .thenAnswer((_) async => throw Exception('signOut failed'));
+      when(() => fcmService.stop())
+          .thenAnswer((_) async => throw Exception('stop failed'));
+      final provider = await makeLoggedIn();
+
+      await provider.logout();
+
+      expect(provider.user, isNull);
+      expect(_storage, isEmpty);
     });
   });
 }

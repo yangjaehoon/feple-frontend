@@ -5,6 +5,7 @@ import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_auth_header_text.dart';
 import 'package:feple/common/widget/w_icon_circle.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/login/w_auth_back_app_bar.dart';
 import 'package:feple/login/w_centered_error_text.dart';
 import 'package:feple/model/auth_flow_result.dart';
@@ -151,7 +152,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   Future<void> _completeVerification({required bool silent}) async {
     try {
-      final user = await AuthService.instance.completeVerifiedLogin();
+      final user = await sl<AuthService>().completeVerifiedLogin();
       if (!mounted) return;
       if (user == null) {
         if (!silent) _showNotYetVerified();
@@ -181,7 +182,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   Future<void> _onResendTapped() async {
     _setAction(_VerifyAction.resending);
     try {
-      await AuthService.instance.resendVerificationEmail();
+      await sl<AuthService>().resendVerificationEmail();
       if (!mounted) return;
       _startResendCooldown();
       setState(() { _emailSent = true; _errorMessage = null; });
@@ -197,9 +198,9 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
   // deleteOnCancel(신규 가입 계정)이면 Firebase 계정 삭제, 아니면 signOut만
   Future<void> _deleteAccountOrSignOut() async {
     if (widget.deleteOnCancel) {
-      await AuthService.instance.cancelUnverifiedSignup();
+      await sl<AuthService>().cancelUnverifiedSignup();
     } else {
-      await AuthService.instance.signOut();
+      await sl<AuthService>().signOut();
     }
   }
 

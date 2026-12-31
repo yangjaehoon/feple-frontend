@@ -42,8 +42,14 @@ Future<void> _updateCache(Response response) async {
   }
 }
 
-const _defaultConnectTimeout = Duration(seconds: 10);
-const _defaultReceiveTimeout = Duration(seconds: 20);
+// 사용자가 화면에서 기다리는 요청 — 페스티벌 현장 저신호에서 빨리 포기하고 캐시로
+// 폴백하도록 짧게 둔다.
+const _foregroundConnectTimeout = Duration(seconds: 5);
+const _foregroundReceiveTimeout = Duration(seconds: 12);
+
+// 토큰 갱신과 백그라운드 캐시 갱신 — 화면을 막지 않거나 실패의 대가가 커서 더 기다린다.
+const _patientConnectTimeout = Duration(seconds: 10);
+const _patientReceiveTimeout = Duration(seconds: 20);
 
 /// per-request Authorization이 이미 있으면 덮어쓰지 않음 (예: 카카오 액세스 토큰)
 Future<void> _attachJwtIfAbsent(RequestOptions options) async {
@@ -80,8 +86,8 @@ class DioClient {
   /// 인터셉터 없이 토큰 갱신/재시도에만 사용하는 내부 Dio
   static final Dio _plainDio = Dio(BaseOptions(
     baseUrl: app_config.baseUrl,
-    connectTimeout: _defaultConnectTimeout,
-    receiveTimeout: _defaultReceiveTimeout,
+    connectTimeout: _patientConnectTimeout,
+    receiveTimeout: _patientReceiveTimeout,
   ));
 
   static TokenRefresher _tokenRefresher = _createTokenRefresher();
@@ -123,8 +129,8 @@ class DioClient {
         cancelToken: CancelToken(),
         options: Options(
           extra: const {'refresh': true},
-          connectTimeout: _defaultConnectTimeout,
-          receiveTimeout: _defaultReceiveTimeout,
+          connectTimeout: _patientConnectTimeout,
+          receiveTimeout: _patientReceiveTimeout,
         ),
       );
     } catch (_) {}
@@ -133,10 +139,8 @@ class DioClient {
   static final Dio dio = Dio(
     BaseOptions(
       baseUrl: app_config.baseUrl,
-      // 페스티벌 현장 저신호 대응: 타임아웃 단축 (이전 10s/20s → 5s/12s)
-      // 타임아웃 발생 시 캐시가 더 빨리 반환됨
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 12),
+      connectTimeout: _foregroundConnectTimeout,
+      receiveTimeout: _foregroundReceiveTimeout,
       contentType: 'application/json',
     ),
   )..interceptors.add(_AuthAndSwrInterceptor())

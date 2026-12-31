@@ -42,6 +42,7 @@ FestivalReview _review({
   String? userReview,
   int likeCount = 0,
   bool likedByMe = false,
+  bool mine = false,
 }) =>
     FestivalReview(
       reviewId: reviewId,
@@ -50,6 +51,7 @@ FestivalReview _review({
       userReview: userReview,
       likeCount: likeCount,
       likedByMe: likedByMe,
+      mine: mine,
     );
 
 FestivalReviewPage _page({
@@ -187,6 +189,32 @@ void main() {
       expect(find.text('4.2'), findsOneWidget);
       expect(find.text('reviews_count'.tr(args: ['5'])), findsOneWidget);
       expect(find.text('리뷰어A'), findsOneWidget);
+    });
+  });
+
+  // 후기에는 작성자 프로필로 가는 길이 없어 신고가 유일한 조치 경로 — 신고할 글이 있는 남의 후기에만 보인다
+  group('FestivalReviewsSheet 후기 신고 버튼', () {
+    testWidgets('글이 있는 남의 후기에만 신고 버튼이 보인다', (tester) async {
+      when(() => mockService.getFestivalReviews(1, page: 0)).thenAnswer(
+        (_) async => _page(
+          ratingCount: 3,
+          reviews: [
+            _review(reviewId: 1, nickname: '남의후기', userReview: '별로였어요'),
+            _review(reviewId: 2, nickname: '내후기', userReview: '좋았어요', mine: true),
+            _review(reviewId: 3, nickname: '별점만'),
+          ],
+        ),
+      );
+
+      final semantics = tester.ensureSemantics();
+      await pump(tester);
+      await tester.pump();
+      // 목록 항목은 FadeTransition으로 나타나 투명한 동안엔 시맨틱 트리에서 빠진다 — 등장 애니메이션을 끝낸다
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byIcon(Icons.flag_outlined), findsOneWidget);
+      expect(find.bySemanticsLabel('report_review'.tr()), findsOneWidget);
+      semantics.dispose();
     });
   });
 

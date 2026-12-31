@@ -495,6 +495,8 @@
   "report_comment": "Report Comment",
   "report_photo": "Report Photo",
   "report_user": "Report User",
+  "report_review": "Report Review",
+  "report_review_duplicate": "You have already reported this review.",
   "report_photo_duplicate": "You have already reported this photo.",
   "report_reason_spam": "Spam/Ads",
   "report_reason_abuse": "Hate Speech",

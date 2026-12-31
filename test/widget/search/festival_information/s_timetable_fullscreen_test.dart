@@ -186,14 +186,19 @@ void main() {
       _entry(id: 2, startTime: '21:00', endTime: '22:00'),
     ]);
 
-    // 17~22시 그리드의 가운데(19시대) 빈 칸
-    await tester.tapAt(tester.getCenter(find.byType(TimetableFullscreenGrid)));
+    // 17~22시 그리드의 가운데(19시대) 빈 칸 — 10분 눈금선 위가 아닌 곳을 누른다
+    final line19h30 = tester.getCenter(find.text('19:00')).dy +
+        (tester.getCenter(find.text('20:00')).dy -
+                tester.getCenter(find.text('19:00')).dy) /
+            2;
+    final centerX = tester.getCenter(find.byType(TimetableFullscreenGrid)).dx;
+    await tester.tapAt(Offset(centerX, line19h30 + 20));
     await tester.pumpAndSettle();
 
     final initial = tester
         .widget<TimetableEntryDialog>(find.byType(TimetableEntryDialog))
         .initial;
-    expect(initial.startTime, startsWith('19:'));
+    expect(initial.startTime, '19:30');
     expect(initial.durationMinutes, 60);
   });
 

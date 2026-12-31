@@ -194,6 +194,8 @@ class _TimetableFullscreenGridState extends State<TimetableFullscreenGrid> {
       width: opsColumnCount(_stages) * stageW,
       height: gridH,
       child: GestureDetector(
+        // 기본값(deferToChild)이면 카드와 눈금선 위에서만 탭이 잡혀 빈 칸을 누를 수 없다
+        behavior: HitTestBehavior.opaque,
         onTapDown: (d) => _tapPos = d.localPosition,
         onTap: () => _handleTap(pxPerMin, stageW),
         child: Stack(

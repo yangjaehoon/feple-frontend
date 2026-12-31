@@ -95,35 +95,39 @@ class _OfflineBannerState extends State<OfflineBanner>
           right: 0,
           child: SlideTransition(
             position: _slideAnim,
-            child: Container(
+            // Scaffold 바깥(화면 위)에 겹쳐 그려 Material 조상이 없다 — 직접 두지 않으면
+            // 글자가 기본 오류 스타일(노란 밑줄·고정폭 글꼴)로 그려진다
+            child: Material(
               color: AppColors.offlineBannerBg,
-              padding: EdgeInsets.only(
-                top: MediaQuery.paddingOf(context).top + 8,
-                bottom: 10,
-                left: 16,
-                right: 16,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.wifi_off_rounded,
-                      color: Colors.white70, size: 16),
-                  const SizedBox(width: AppDimens.space8),
-                  Flexible(
-                    child: Text(
-                      'offline_banner'.tr(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: AppDimens.fontSizeSm,
-                        fontWeight: FontWeight.w600,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.paddingOf(context).top + 8,
+                  bottom: 10,
+                  left: 16,
+                  right: 16,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.wifi_off_rounded,
+                        color: Colors.white70, size: 16),
+                    const SizedBox(width: AppDimens.space8),
+                    Flexible(
+                      child: Text(
+                        'offline_banner'.tr(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: AppDimens.fontSizeSm,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
+            ),
         ),
       ],
     );

@@ -56,36 +56,40 @@ class _NoticeBannerState extends State<NoticeBanner> {
         // OfflineBanner와 동일한 기법: SafeArea로 감싸는 대신 상태 표시줄 높이만큼
         // padding을 더해 배경색이 상태 표시줄 뒤까지 이어지게 한다 — SafeArea로
         // 감싸면 색이 상태 표시줄 아래에서 뚝 끊겨 그 위 영역이 배경색과 다르게 보인다.
-        Container(
-          width: double.infinity,
+        // Scaffold 바깥에 놓여 Material 조상이 없다 — 직접 두지 않으면 글자가 기본 오류
+        // 스타일(노란 밑줄·고정폭 글꼴)로 그려진다
+        Material(
           color: colors.activate,
-          padding: EdgeInsets.only(
-            top: MediaQuery.paddingOf(context).top + 8,
-            bottom: 8,
-            left: 16,
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.campaign_outlined,
-                  color: Colors.white, size: 18),
-              const SizedBox(width: AppDimens.space8),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: AppDimens.fontSizeSm,
-                    fontWeight: FontWeight.w600,
+          child: Container(
+            width: double.infinity,
+            padding: EdgeInsets.only(
+              top: MediaQuery.paddingOf(context).top + 8,
+              bottom: 8,
+              left: 16,
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.campaign_outlined,
+                    color: Colors.white, size: 18),
+                const SizedBox(width: AppDimens.space8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: AppDimens.fontSizeSm,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                onPressed: _dismiss,
-                tooltip: 'close'.tr(),
-                icon: const Icon(Icons.close_rounded,
-                    color: Colors.white, size: 18),
-              ),
-            ],
+                IconButton(
+                  onPressed: _dismiss,
+                  tooltip: 'close'.tr(),
+                  icon: const Icon(Icons.close_rounded,
+                      color: Colors.white, size: 18),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(child: widget.child),

@@ -52,30 +52,33 @@ class ErrorState extends StatelessWidget {
     final colors = context.appColors;
     return LayoutBuilder(
       builder: (_, constraints) {
-        // constraints.maxHeight가 infinity이면(Column 등 무한 높이 컨텍스트)
-        // minHeight: 0으로 설정해 콘텐츠 크기만큼만 차지하게 한다.
-        final minH = constraints.hasBoundedHeight ? constraints.maxHeight : 0.0;
+        final content = Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildIconBadge(context, colors),
+                const SizedBox(height: AppDimens.space16),
+                _buildMessage(colors),
+                if (onRetry != null) ...[
+                  const SizedBox(height: AppDimens.space20),
+                  _buildRetryButton(context, colors),
+                ],
+              ],
+            ),
+          ),
+        );
+        // 높이 제한이 없는 자리(스크롤 화면 안의 한 구획)에서는 콘텐츠 크기만큼만 차지하고
+        // 자체 스크롤을 두지 않는다 — 두면 이 영역에서 시작한 당겨서 새로고침을 안쪽
+        // 스크롤이 가져가 바깥 새로고침이 일어나지 않는다.
+        if (!constraints.hasBoundedHeight) return content;
+        // 화면을 채우는 자리에서는 당겨서 새로고침이 되도록 늘 스크롤 가능하게 둔다
         return SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minH),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildIconBadge(context, colors),
-                    const SizedBox(height: AppDimens.space16),
-                    _buildMessage(colors),
-                    if (onRetry != null) ...[
-                      const SizedBox(height: AppDimens.space20),
-                      _buildRetryButton(context, colors),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: content,
           ),
         );
       },

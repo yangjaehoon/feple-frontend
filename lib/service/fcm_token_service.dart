@@ -40,16 +40,33 @@ class FcmTokenService {
     }
   }
 
+  /// 이 기기가 지금 계정의 푸시를 더 받지 않게 한다.
+  ///
+  /// 로그인이 만료돼 끝난 세션은 서버 등록을 지울 권한이 없다. 이때와 서버 삭제가
+  /// 실패했을 때는 기기의 토큰을 폐기해, 서버에 남은 등록으로 오는 푸시를 막는다
+  /// (다음 로그인의 [register]가 새 토큰을 받는다).
   Future<void> unregister() async {
     try {
+      if (await _deleteFromServer()) return;
+      await _messaging.deleteToken().timeout(_tokenTimeout);
+    } catch (e, st) {
+      _reportFailure('기기 토큰 폐기', e, st);
+    }
+  }
+
+  /// 서버에 등록이 남아 있을 수 있으면 false.
+  Future<bool> _deleteFromServer() async {
+    try {
       final jwt = await TokenStore.readAccessToken();
-      if (jwt == null || jwt.isEmpty) return;
+      if (jwt == null || jwt.isEmpty) return false;
       final token = await _messaging.getToken().timeout(_tokenTimeout);
-      if (token == null) return;
+      if (token == null) return true;
       await DioClient.dio.delete('/users/device-token', data: {'token': token});
       debugPrint('[FCM] 토큰 서버 삭제 완료');
+      return true;
     } catch (e, st) {
       _reportFailure('토큰 서버 삭제', e, st);
+      return false;
     }
   }
 

@@ -258,6 +258,13 @@ void main() {
     });
   });
 
+  test('페스티벌 제안 처리 알림은 페스티벌로 이동한다', () {
+    final type = NotificationType.fromValue('FESTIVAL_SUGGESTION_PROCESSED');
+
+    expect(type, NotificationType.festivalSuggestionProcessed);
+    expect(type!.hasFestivalNavigation, true);
+  });
+
   group('NotificationType.isFestivalType', () {
     test('NEW_FESTIVAL은 페스티벌 타입', () {
       expect(NotificationType.newFestival.isFestivalType, true);

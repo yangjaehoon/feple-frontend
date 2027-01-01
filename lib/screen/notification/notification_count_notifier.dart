@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:feple/common/safe_change_notifier.dart';
 import 'package:feple/common/util/app_badge.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/service/notification_countable.dart';
 import 'package:flutter/foundation.dart';
@@ -15,7 +16,7 @@ import 'package:flutter/foundation.dart';
 /// 탭의 앱바든 항상 같은 인스턴스를 구독해 배지가 일관되게 유지된다.
 /// `load()`는 자동 갱신되지 않고 호출부가 명시적으로 부른다 — [FepleAppBar]가
 /// `initState`/알림 화면 복귀 시점에, `MainScreenState`가 로그인 전이 시점에
-/// 부른다. 읽음 처리 흐름을 새로 추가할 때 호출을 빠뜨리지 않도록 주의할 것.
+/// 부르고, 앱 복귀·푸시 수신 때도 다시 부른다. 읽음 처리 흐름을 새로 추가할 때 호출을 빠뜨리지 않도록 주의할 것.
 class NotificationCountNotifier extends SafeChangeNotifier {
   final _service = sl<NotificationCountable>();
 
@@ -33,14 +34,15 @@ class NotificationCountNotifier extends SafeChangeNotifier {
   Future<void>? _inFlight;
 
   /// [force]는 "진행 중인 요청의 응답을 믿을 수 없다"는 뜻이다 — 알림함에서
-  /// 읽음 처리를 하고 돌아온 직후처럼, 이미 나간 요청이 그 변화 **이전에**
+  /// 읽음 처리를 하고 돌아온 직후나 푸시를 받은 직후처럼, 이미 나간 요청이 그 변화 **이전에**
   /// 계산된 값을 들고 올 수 있는 경우에 쓴다.
   Future<void> load({bool force = false}) {
     if (force) _inFlight = null;
     final pending = _inFlight;
     if (pending != null) return pending;
 
-    final future = _load();
+    // 2분간 저장되는 응답을 받으면 방금 온 알림이 빠진다
+    final future = force ? withForcedRefresh(_load) : _load();
     _inFlight = future;
     // 버려진 요청이 뒤늦게 끝나면서 그 뒤에 시작된 요청을 지우지 않도록,
     // 아직 자기 자신이 최신일 때만 비운다.

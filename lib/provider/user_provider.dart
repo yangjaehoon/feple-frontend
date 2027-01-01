@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:feple/common/data/preference/prefs.dart';
 import 'package:feple/common/util/silent_failure.dart';
@@ -247,6 +248,9 @@ class UserProvider with ChangeNotifier {
         _user = null;
         _authGeneration++;
         await TokenStore.clear();
+        // 이 기기로 이전 계정의 푸시가 계속 오지 않도록. 끝나기를 기다리면 앱 시작이 늦어진다
+        unawaited(runIgnoringErrors('[UserProvider] FCM 정리 실패',
+            () async => sl<FcmService>().stop()));
         // 다음에 로그인하는 계정에 이 계정의 캐시가 보이지 않도록 (logout과 같은 순서)
         await ApiCacheStore.clearAll();
         notifyListeners();

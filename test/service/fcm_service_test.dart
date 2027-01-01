@@ -124,6 +124,40 @@ void main() {
     });
   });
 
+  test('언어를 바꾸면 새 언어로 토큰을 다시 등록한다', () async {
+    await service.updateLanguage('en');
+
+    verify(() => tokenService.register(language: 'en')).called(1);
+  });
+
+  group('FcmService.requestPermissionIfUndecided', () {
+    void stubStatus(AuthorizationStatus status) {
+      final settings = MockNotificationSettings();
+      when(() => settings.authorizationStatus).thenReturn(status);
+      when(() => messaging.getNotificationSettings()).thenAnswer((_) async => settings);
+      when(() => messaging.requestPermission(alert: true, badge: true, sound: true))
+          .thenAnswer((_) async => settings);
+    }
+
+    test('아직 묻지 않았으면 권한 창을 띄운다', () async {
+      stubStatus(AuthorizationStatus.notDetermined);
+
+      expect(await service.requestPermissionIfUndecided(), isTrue);
+
+      verify(() => messaging.requestPermission(alert: true, badge: true, sound: true))
+          .called(1);
+    });
+
+    test('이미 거부했으면 묻지 않고 false를 돌려준다', () async {
+      stubStatus(AuthorizationStatus.denied);
+
+      expect(await service.requestPermissionIfUndecided(), isFalse);
+
+      verifyNever(
+          () => messaging.requestPermission(alert: true, badge: true, sound: true));
+    });
+  });
+
   group('FcmService.stop', () {
     test('서버 토큰 등록을 해제한다', () async {
       await service.stop();
@@ -152,6 +186,21 @@ void main() {
 
       expect(events, ['register', 'unregister']);
       expect(refreshController.hasListener, isFalse);
+    });
+
+    test('토큰을 폐기하며 생긴 새 토큰을 다시 등록하지 않도록 구독부터 끊는다', () async {
+      final refreshController = StreamController<String>.broadcast();
+      addTearDown(refreshController.close);
+      when(() => messaging.onTokenRefresh).thenAnswer((_) => refreshController.stream);
+      await service.resumeSession();
+      bool? listeningAtUnregister;
+      when(() => tokenService.unregister()).thenAnswer((_) async {
+        listeningAtUnregister = refreshController.hasListener;
+      });
+
+      await service.stop();
+
+      expect(listeningAtUnregister, isFalse);
     });
 
     test('여러 번 호출해도 안전하다', () async {

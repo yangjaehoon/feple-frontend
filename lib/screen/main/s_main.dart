@@ -85,6 +85,8 @@ class MainScreenState extends State<MainScreen>
     // 게스트는 계정 기반 탭인 홈(팔로우 아티스트/좋아요 페스티벌)이 로그인 유도
     // 화면으로 막혀 있으므로, 탐색 콘텐츠가 있는 검색 탭으로 시작한다.
     _currentTab = _landingTab;
+    AppEvents.appResumed.addListener(_refreshUnreadCount);
+    AppEvents.pushReceived.addListener(_refreshUnreadCount);
     _visitedTabs.add(_currentIndex);
     _tabObservers = List.generate(
       tabs.length,
@@ -118,6 +120,12 @@ class MainScreenState extends State<MainScreen>
     } else {
       _applyLogoutTransition();
     }
+  }
+
+  /// 앱이 뒤에 있는 동안 온 알림과 방금 받은 푸시를 벨·앱 아이콘 숫자에 반영한다.
+  void _refreshUnreadCount() {
+    if (_userProvider?.user == null) return;
+    unawaited(sl<NotificationCountNotifier>().load(force: true));
   }
 
   void _applyLogoutTransition() {
@@ -177,6 +185,8 @@ class MainScreenState extends State<MainScreen>
 
   @override
   void dispose() {
+    AppEvents.appResumed.removeListener(_refreshUnreadCount);
+    AppEvents.pushReceived.removeListener(_refreshUnreadCount);
     _userProvider?.removeListener(_handleAuthChanged);
     _showBottomNav.dispose();
     super.dispose();

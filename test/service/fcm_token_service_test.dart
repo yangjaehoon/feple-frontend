@@ -105,12 +105,17 @@ void main() {
   });
 
   group('FcmTokenService.unregister', () {
-    test('JWT가 없으면 아무 요청도 하지 않는다', () async {
+    setUp(() {
+      when(() => messaging.deleteToken()).thenAnswer((_) async {});
+    });
+
+    test('로그인이 만료돼 JWT가 없으면 서버 요청 없이 기기 토큰을 폐기한다', () async {
       storedJwt = null;
 
       await service.unregister();
 
       verifyNever(() => messaging.getToken());
+      verify(() => messaging.deleteToken()).called(1);
       expect(() => server.takeRequest(), throwsException);
     });
 
@@ -125,6 +130,7 @@ void main() {
       expect(request.uri.path, '/users/device-token');
       expect(request.method, 'DELETE');
       expect(request.body, contains('"token":"fcm-token-3"'));
+      verifyNever(() => messaging.deleteToken());
     });
 
     test('JWT는 있지만 FCM 토큰이 null이면 삭제 요청을 하지 않는다', () async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:feple/app.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/language/language.dart';
 import 'package:feple/common/util/permission_rationale.dart';
 import 'package:feple/screen/notification/fcm_navigation_handler.dart';
@@ -140,16 +141,34 @@ class FcmService {
         status == AuthorizationStatus.notDetermined;
   }
 
-  // 로그아웃 시 호출 — 서버 토큰 삭제와 구독 해제는 서로 무관해 병렬 실행
+  /// 아직 권한을 묻지 않은 기기면 시스템 권한 창을 띄우고 true를 돌려준다.
+  /// 이미 허용·거부를 정했으면 창이 뜨지 않으므로 아무것도 하지 않고 false —
+  /// 이때는 OS 설정에서만 바꿀 수 있다.
+  Future<bool> requestPermissionIfUndecided() async {
+    final current = await _messaging.getNotificationSettings();
+    if (current.authorizationStatus != AuthorizationStatus.notDetermined) {
+      return false;
+    }
+    await _messaging.requestPermission(alert: true, badge: true, sound: true);
+    return true;
+  }
+
+  // 로그아웃 시 호출
   // JWT가 아직 유효한 시점에 호출해야 함 (TokenStore.clear() 전)
   //
   // 설정과 같은 줄에 세운다 — 콜드스타트 설정이 도는 중에 로그아웃하면, 줄을
   // 건너뛴 정리가 먼저 끝나고 남은 설정이 뒤늦게 리스너를 걸고 토큰을 다시
   // 등록해 로그아웃한 기기가 이전 계정의 알림을 계속 받는다.
-  Future<void> stop() => _enqueue(() => Future.wait([
-        _tokenService.unregister(),
-        _cancelSubscriptions(),
-      ]));
+  Future<void> stop() => _enqueue(() async {
+        // 구독을 먼저 끊는다 — 토큰을 폐기하면 새 토큰이 발급되면서 onTokenRefresh가
+        // 울려 로그아웃한 기기를 다시 등록하려 한다.
+        await _cancelSubscriptions();
+        await _tokenService.unregister();
+      });
+
+  /// 앱 언어를 바꿨을 때 부른다 — 서버는 기기에 등록된 언어로 푸시를 보낸다.
+  Future<void> updateLanguage(String languageCode) =>
+      _enqueue(() => _tokenService.register(language: languageCode));
 
   /// 현재 걸린 FCM 스트림 구독 3종을 모두 해제하고 참조를 비운다.
   Future<void> _cancelSubscriptions() async {
@@ -182,7 +201,10 @@ class FcmService {
 
     await _cancelSubscriptions();
 
-    _messageSubscription = FirebaseMessaging.onMessage.listen(_notifHandler.handleForeground);
+    _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
+      AppEvents.pushReceived.value++;
+      _notifHandler.handleForeground(message);
+    });
 
     _openedAppSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
       (msg) => _navHandler.navigate(Map<String, dynamic>.from(msg.data)),

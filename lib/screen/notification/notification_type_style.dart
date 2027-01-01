@@ -18,6 +18,7 @@ extension NotificationTypeStyle on NotificationType {
       case NotificationType.songRequestApproved:        return Icons.music_note_rounded;
       case NotificationType.songRequestRejected:        return Icons.music_off_rounded;
       case NotificationType.artistSuggestionProcessed:  return Icons.person_add_rounded;
+      case NotificationType.festivalSuggestionProcessed: return Icons.event_available_rounded;
       case NotificationType.adminBroadcast:             return Icons.campaign_rounded;
       case NotificationType.adminPointGranted:          return Icons.paid_rounded;
     }
@@ -35,6 +36,7 @@ extension NotificationTypeStyle on NotificationType {
       case NotificationType.songRequestApproved:        return colors.certRingColor;
       case NotificationType.songRequestRejected:        return AppColors.errorRed;
       case NotificationType.artistSuggestionProcessed:  return colors.activate;
+      case NotificationType.festivalSuggestionProcessed: return colors.activate;
       case NotificationType.postDeletedByAdmin:         return colors.textSecondary;
       case NotificationType.adminBroadcast:             return colors.accentColor;
       case NotificationType.adminPointGranted:          return colors.certRingColor;

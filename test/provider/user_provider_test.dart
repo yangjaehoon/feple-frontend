@@ -654,6 +654,24 @@ void main() {
       expect(_storage, isEmpty);
     });
 
+    test('앱을 켤 때 로그인이 만료됐으면 이 기기의 푸시 등록도 정리한다', () async {
+      final provider = await make();
+      when(() => mockService.fetchUserFromToken(any())).thenThrow(DioException(
+        requestOptions: RequestOptions(path: '/users/me'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/users/me'),
+          statusCode: 401,
+        ),
+      ));
+
+      await expectLater(
+        provider.fetchUserFromToken(_testToken),
+        throwsA(isA<DioException>()),
+      );
+
+      verify(() => fcmService.stop()).called(1);
+    });
+
     test('외부 정리가 모두 실패해도 로컬 세션은 비운다', () async {
       when(() => authService.revokeRefreshToken(any()))
           .thenAnswer((_) async => throw Exception('revoke failed'));

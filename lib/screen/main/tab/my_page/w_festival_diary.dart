@@ -1,5 +1,4 @@
 import 'package:feple/common/common.dart';
-import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/widget/w_app_network_image.dart';
 import 'package:feple/common/widget/w_error_state.dart';
@@ -8,12 +7,15 @@ import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/festival_diary_model.dart';
 import 'package:feple/screen/main/tab/home/w_home_section_header.dart';
+import 'package:feple/screen/main/tab/my_page/my_page_section_navigation.dart';
 import 'package:feple/screen/main/tab/my_page/s_festival_diary_list.dart';
 import 'package:feple/screen/main/tab/my_page/w_section_empty_state.dart';
 import 'package:feple/screen/main/tab/my_page/w_section_see_all_button.dart';
 import 'package:feple/service/festival_diary_service.dart';
 import 'package:flutter/material.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
+import 'package:feple/common/util/section_content_loader.dart';
 import 'package:feple/common/util/responsive_size.dart';
 
 class FestivalDiaryWidget extends StatefulWidget {
@@ -24,37 +26,17 @@ class FestivalDiaryWidget extends StatefulWidget {
 }
 
 class FestivalDiaryWidgetState extends State<FestivalDiaryWidget>
-    with RefreshableSection<FestivalDiaryWidget> {
+    with
+        NavigationGuard,
+        RefreshableSection<FestivalDiaryWidget>,
+        SectionContentLoader<List<FestivalDiaryModel>, FestivalDiaryWidget>,
+        MyPageSectionNavigation<FestivalDiaryWidget> {
   final _diaryService = sl<FestivalDiaryService>();
-  List<FestivalDiaryModel>? _diaries;
-  bool _isLoading = true;
-  bool _hasError = false;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  Future<List<FestivalDiaryModel>> fetchContent() => _diaryService.getMyDiaries();
 
-  @override
-  Future<void> refreshSection() => _load();
-
-  Future<void> _load() async {
-    setState(() { _isLoading = true; _hasError = false; });
-    try {
-      final list = await _diaryService.getMyDiaries();
-      if (mounted) setState(() { _diaries = list; _isLoading = false; });
-    } catch (e) {
-      debugPrint('[FestivalDiary] 일기 목록 로드 실패: $e');
-      if (mounted) setState(() { _hasError = true; _isLoading = false; });
-    }
-  }
-
-  Future<void> _openList() async {
-    await Navigator.push(context, SlideRoute(builder: (_) => const FestivalDiaryListScreen()));
-    // 목록 화면에 머무는 동안 이 위젯이 사라졌을 수 있다(로그아웃 등)
-    if (mounted) unawaited(_load());
-  }
+  Future<void> _openList() => openAndRefresh(const FestivalDiaryListScreen());
 
   @override
   Widget build(BuildContext context) {
@@ -65,16 +47,16 @@ class FestivalDiaryWidgetState extends State<FestivalDiaryWidget>
       children: [
         HomeSectionHeader(
           title: 'festival_diary'.tr(),
-          trailing: SectionSeeAllButton(onTap: _isLoading ? null : _openList),
+          trailing: SectionSeeAllButton(onTap: isFirstLoading ? null : _openList),
         ),
-        if (_hasError)
-          ErrorState(message: 'load_error'.tr(), onRetry: _load)
+        if (loadError != null)
+          ErrorState(message: 'load_error'.tr(), onRetry: retry)
         else
           SizedBox(
             height: ResponsiveSize(context).w(150),
-            child: _isLoading
+            child: isFirstLoading
                 ? _buildSkeletonList()
-                : _diaries == null || _diaries!.isEmpty
+                : content!.isEmpty
                     ? _buildEmptyState()
                     : _buildDiaryList(colors),
           ),
@@ -113,7 +95,7 @@ class FestivalDiaryWidgetState extends State<FestivalDiaryWidget>
   }
 
   Widget _buildDiaryList(AbstractThemeColors colors) {
-    final diaries = _diaries!;
+    final diaries = content!;
     return ListView.builder(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12),

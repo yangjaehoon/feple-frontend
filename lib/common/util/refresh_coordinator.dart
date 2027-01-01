@@ -17,15 +17,20 @@ class RefreshCoordinator {
   /// 등록된 모든 섹션을 새로고침하고 전부 끝날 때까지 기다린다.
   /// 한 섹션의 실패가 다른 섹션 새로고침이나 RefreshIndicator(onRefresh 예외 시
   /// 크래시)를 막지 않도록 섹션별로 격리한다 — 에러 표시는 각 섹션이 담당한다.
-  Future<void> refreshAll() => Future.wait(
-        _sections.map((section) async {
-          try {
-            await section.refreshSection();
-          } catch (_) {
-            // 섹션이 자체 에러 상태로 처리한다.
-          }
-        }),
-      );
+  /// 예외를 던진 섹션이 하나라도 있으면 false를 돌려준다.
+  Future<bool> refreshAll() async {
+    final results = await Future.wait(_sections.map(_refreshSafely));
+    return results.every((succeeded) => succeeded);
+  }
+
+  static Future<bool> _refreshSafely(RefreshableSection section) async {
+    try {
+      await section.refreshSection();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 /// [RefreshCoordinator]를 하위 트리에 전달하는 InheritedWidget.
@@ -56,6 +61,16 @@ mixin RefreshableSection<T extends StatefulWidget> on State<T> {
   /// 이 섹션을 새로 불러온다. 실제 로드가 끝나는 Future를 반환해야
   /// 부모의 새로고침 스피너가 완료와 맞물린다.
   Future<void> refreshSection();
+
+  /// 같은 화면의 모든 섹션을 새로고침한다. [RefreshScope]가 없으면 이 섹션만.
+  Future<void> refreshAllSections() async {
+    final coordinator = _refreshCoordinator;
+    if (coordinator != null) {
+      await coordinator.refreshAll();
+    } else {
+      await RefreshCoordinator._refreshSafely(this);
+    }
+  }
 
   @override
   void didChangeDependencies() {

@@ -179,7 +179,7 @@ void main() {
       expect(find.text('복구됨'), findsOneWidget);
     });
 
-    testWidgets('이미 캐시된 사용자가 있는 상태에서 새로고침 실패하면 화면 대신 스낵바만 보여준다', (tester) async {
+    testWidgets('이미 캐시된 사용자가 있는 상태에서 새로고침 실패해도 화면을 유지한다', (tester) async {
       final callCount = <int>[0];
       when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) async {
         callCount[0]++;
@@ -192,7 +192,7 @@ void main() {
       expect(find.text('기존 유저'), findsOneWidget);
 
       final state = tester.state<ProfileWidgetState>(find.byType(ProfileWidget));
-      unawaited(state.refreshSection());
+      await expectLater(state.refreshSection(), throwsException);
       await tester.pump();
 
       expect(find.text('기존 유저'), findsOneWidget); // 화면은 유지
@@ -201,28 +201,25 @@ void main() {
     });
   });
 
-  group('ProfileWidget 새로고침 안내', () {
-    Future<void> refreshFailingWith(WidgetTester tester, Object error) async {
+  group('ProfileWidget 새로고침 결과', () {
+    Future<ProfileWidgetState> pumpThenFailWith(
+        WidgetTester tester, Object error) async {
       when(() => mockUserService.fetchMyProfile(1))
           .thenAnswer((_) async => _user(nickname: '기존 유저'));
       await pump(tester);
       await tester.pump();
-
       when(() => mockUserService.fetchMyProfile(1)).thenThrow(error);
-      await tester
-          .state<ProfileWidgetState>(find.byType(ProfileWidget))
-          .refreshSection();
-      await tester.pump();
+      return tester.state<ProfileWidgetState>(find.byType(ProfileWidget));
     }
 
-    testWidgets('서버 오류면 스낵바로 알린다', (tester) async {
-      await refreshFailingWith(tester, Exception('서버 오류'));
+    testWidgets('서버 오류면 부모에게 실패를 알린다', (tester) async {
+      final state = await pumpThenFailWith(tester, Exception('서버 오류'));
 
-      expect(find.text('refresh_failed'.tr()), findsOneWidget);
+      await expectLater(state.refreshSection(), throwsException);
     });
 
-    testWidgets('연결이 끊긴 상태면 알리지 않고 기존 프로필을 유지한다', (tester) async {
-      await refreshFailingWith(
+    testWidgets('연결이 끊긴 상태면 실패로 치지 않고 기존 프로필을 유지한다', (tester) async {
+      final state = await pumpThenFailWith(
         tester,
         DioException.connectionError(
           requestOptions: RequestOptions(path: '/users/1'),
@@ -230,7 +227,7 @@ void main() {
         ),
       );
 
-      expect(find.text('refresh_failed'.tr()), findsNothing);
+      await expectLater(state.refreshSection(), completes);
       expect(find.text('기존 유저'), findsOneWidget);
     });
   });

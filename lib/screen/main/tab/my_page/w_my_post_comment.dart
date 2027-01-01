@@ -11,10 +11,10 @@ import 'package:feple/screen/main/tab/my_page/w_my_comments.dart';
 import 'package:feple/screen/main/tab/my_page/w_my_liked_posts.dart';
 import 'package:feple/screen/main/tab/my_page/w_my_posts.dart';
 import 'package:feple/screen/main/tab/my_page/w_my_scraps.dart';
-import 'package:feple/common/util/app_route.dart';
-import 'package:feple/common/util/future_refreshable.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
+import 'package:feple/common/util/section_content_loader.dart';
+import 'package:feple/screen/main/tab/my_page/my_page_section_navigation.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
 
@@ -32,41 +32,26 @@ class MyPostCommentView extends StatefulWidget {
 class MyPostCommentViewState extends State<MyPostCommentView>
     with
         NavigationGuard,
-        FutureRefreshable<UserStats, MyPostCommentView>,
-        RefreshableSection<MyPostCommentView> {
+        RefreshableSection<MyPostCommentView>,
+        SectionContentLoader<UserStats, MyPostCommentView>,
+        MyPageSectionNavigation<MyPostCommentView> {
   @override
-  Future<UserStats> fetchData() =>
+  Future<UserStats> fetchContent() =>
       sl<UserActivityService>().fetchStats(widget.userId);
-
-  @override
-  Future<void> refreshSection() => refresh();
-
-  Future<void> _navigate(Widget screen) => guardedNavigate(
-    () => Navigator.push(context, SlideRoute(builder: (_) => screen)),
-  );
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: FutureBuilder<UserStats>(
-        future: future,
-        builder: (context, snapshot) => _buildStatRow(context, snapshot),
-      ),
+      child: _buildStatRow(context),
     );
   }
 
-  Widget _buildStatRow(
-    BuildContext context,
-    AsyncSnapshot<UserStats> snapshot,
-  ) {
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return _buildSkeleton();
-    }
-    if (snapshot.hasError) {
-      return ErrorState.network(snapshot.error!, onRetry: refresh);
-    }
-    final stats = snapshot.data!;
+  Widget _buildStatRow(BuildContext context) {
+    final error = loadError;
+    if (error != null) return ErrorState.network(error, onRetry: retry);
+    final stats = content;
+    if (stats == null) return _buildSkeleton();
     final colors = context.appColors;
     final lang = context.locale.languageCode;
     return Padding(
@@ -80,7 +65,7 @@ class MyPostCommentViewState extends State<MyPostCommentView>
               label: 'certification_badge'.tr(),
               value: stats.certificationCount.toDisplayCount(lang),
               color: colors.activate,
-              onTap: () => _navigate(const CertificationListScreen()),
+              onTap: () => openAndRefresh(const CertificationListScreen()),
             ),
           ),
           const SizedBox(width: AppDimens.space6),
@@ -91,7 +76,7 @@ class MyPostCommentViewState extends State<MyPostCommentView>
               label: 'posts'.tr(),
               value: stats.postCount.toDisplayCount(lang),
               color: colors.activate,
-              onTap: () => _navigate(MyPostsView(userId: widget.userId)),
+              onTap: () => openAndRefresh(MyPostsView(userId: widget.userId)),
             ),
           ),
           const SizedBox(width: AppDimens.space6),
@@ -102,7 +87,7 @@ class MyPostCommentViewState extends State<MyPostCommentView>
               label: 'comments'.tr(),
               value: stats.commentCount.toDisplayCount(lang),
               color: colors.activate,
-              onTap: () => _navigate(MyCommentsView(userId: widget.userId)),
+              onTap: () => openAndRefresh(MyCommentsView(userId: widget.userId)),
             ),
           ),
           const SizedBox(width: AppDimens.space6),
@@ -113,7 +98,7 @@ class MyPostCommentViewState extends State<MyPostCommentView>
               label: 'scraps'.tr(),
               value: stats.scrapCount.toDisplayCount(lang),
               color: colors.accentColor,
-              onTap: () => _navigate(const MyScrapsView()),
+              onTap: () => openAndRefresh(const MyScrapsView()),
             ),
           ),
           const SizedBox(width: AppDimens.space6),
@@ -124,7 +109,7 @@ class MyPostCommentViewState extends State<MyPostCommentView>
               label: 'liked_posts'.tr(),
               value: stats.likedPostCount.toDisplayCount(lang),
               color: colors.accentColor,
-              onTap: () => _navigate(MyLikedPostsView(userId: widget.userId)),
+              onTap: () => openAndRefresh(MyLikedPostsView(userId: widget.userId)),
             ),
           ),
         ],

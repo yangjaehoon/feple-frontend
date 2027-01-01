@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
+import 'package:feple/common/util/forced_refresh.dart';
+import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/certification_model.dart';
 import 'package:feple/model/festival_diary_model.dart';
@@ -10,6 +15,7 @@ import 'package:feple/model/user_model.dart';
 import 'package:feple/model/user_stats_model.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/my_page/f_mypage.dart';
+import 'package:feple/screen/main/tab/my_page/s_certification_list.dart';
 import 'package:feple/screen/main/tab/my_page/w_guest_my_page.dart';
 import 'package:feple/screen/main/tab/my_page/w_festival_certification.dart';
 import 'package:feple/screen/main/tab/my_page/w_festival_diary.dart';
@@ -189,7 +195,7 @@ void main() {
           changeTheme: (_) {},
           child: ChangeNotifierProvider<UserProvider>.value(
             value: provider,
-            child: const MaterialApp(home: MyPageFragment()),
+            child: const MaterialApp(home: Scaffold(body: MyPageFragment())),
           ),
         ),
       ),
@@ -243,17 +249,132 @@ void main() {
   });
 
   group('MyPageFragment 새로고침', () {
+    Future<void> pullToRefresh(WidgetTester tester) async {
+      await tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await tester.pump();
+    }
+
+    void verifyAllSectionsFetchedOnce() {
+      verify(() => mockUserActivityService.fetchStats(1)).called(1);
+      verify(() => mockCertService.getMyCertifications()).called(1);
+      verify(() => mockDiaryService.getMyDiaries()).called(1);
+      verify(() => mockSongRequestService.fetchAllMyRequests(1)).called(1);
+    }
+
     testWidgets('pull-to-refresh 시 통계/인증/신청곡을 모두 다시 불러온다', (tester) async {
       await pump(tester);
       await tester.pump();
 
-      await tester.widget<RefreshIndicator>(find.byType(RefreshIndicator)).onRefresh();
+      clearInteractions(mockUserActivityService);
+      clearInteractions(mockCertService);
+      clearInteractions(mockDiaryService);
+      clearInteractions(mockSongRequestService);
+
+      await pullToRefresh(tester);
+
+      verifyAllSectionsFetchedOnce();
+    });
+
+    testWidgets('처음 열 때 캐시로 채운 뒤 서버에서 한 번 더 읽는다', (tester) async {
+      final forced = <bool>[];
+      when(() => mockCertService.getMyCertifications()).thenAnswer((_) async {
+        forced.add(isForcedRefreshZone);
+        return <CertificationModel>[];
+      });
+
+      await pump(tester);
       await tester.pump();
 
-      verify(() => mockUserActivityService.fetchStats(1)).called(2);
-      verify(() => mockCertService.getMyCertifications()).called(2);
-      verify(() => mockDiaryService.getMyDiaries()).called(2);
-      verify(() => mockSongRequestService.fetchAllMyRequests(1)).called(2);
+      expect(forced, [false, true]);
+    });
+
+    for (final (name, signal) in [
+      ('앱으로 돌아오면', AppEvents.appResumed),
+      ('마이페이지 탭에 들어오면', AppEvents.myPageOpened),
+    ]) {
+      testWidgets('$name 모든 섹션을 서버에서 다시 읽고 실패해도 알리지 않는다',
+          (tester) async {
+        await pump(tester);
+        await tester.pump();
+        clearInteractions(mockUserActivityService);
+        clearInteractions(mockCertService);
+        clearInteractions(mockDiaryService);
+        clearInteractions(mockSongRequestService);
+        when(() => mockUserService.fetchMyProfile(1))
+            .thenThrow(Exception('서버 오류'));
+
+        signal.value++;
+        await tester.pump();
+        await tester.pump();
+
+        verifyAllSectionsFetchedOnce();
+        expect(find.text('refresh_failed'.tr()), findsNothing);
+      });
+    }
+
+    testWidgets('새로고침 중이거나 실패해도 보던 내용을 유지한다', (tester) async {
+      await pump(tester);
+      await tester.pump();
+      expect(find.text('posts'.tr()), findsOneWidget);
+      final slowStats = Completer<UserStats>();
+      when(() => mockUserActivityService.fetchStats(1))
+          .thenAnswer((_) => slowStats.future);
+      when(() => mockCertService.getMyCertifications())
+          .thenThrow(Exception('서버 오류'));
+
+      AppEvents.appResumed.value++;
+      await tester.pump();
+      expect(find.text('posts'.tr()), findsOneWidget);
+      expect(find.text('cert_no_history'.tr()), findsOneWidget);
+
+      slowStats.completeError(Exception('서버 오류'));
+      await tester.pump();
+      expect(find.text('posts'.tr()), findsOneWidget);
+      expect(find.byType(ErrorState), findsNothing);
+    });
+
+    testWidgets('당겨서 새로고침이 일부라도 실패하면 한 번 알린다', (tester) async {
+      await pump(tester);
+      await tester.pump();
+      when(() => mockCertService.getMyCertifications())
+          .thenThrow(Exception('서버 오류'));
+      when(() => mockDiaryService.getMyDiaries())
+          .thenThrow(Exception('서버 오류'));
+
+      await pullToRefresh(tester);
+
+      expect(find.text('refresh_failed'.tr()), findsOneWidget);
+    });
+
+    testWidgets('인증 목록에서 돌아오면 통계도 다시 읽는다', (tester) async {
+      await pump(tester);
+      await tester.pump();
+      await tester.tap(find.text('see_all'.tr()).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(CertificationListScreen), findsOneWidget);
+      clearInteractions(mockUserActivityService);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+
+      verify(() => mockUserActivityService.fetchStats(1)).called(1);
+    });
+
+    testWidgets('전체보기를 빠르게 두 번 눌러도 화면은 하나만 열린다', (tester) async {
+      await pump(tester);
+      await tester.pump();
+
+      final seeAll = find.text('see_all'.tr()).first;
+      await tester.tap(seeAll);
+      await tester.tap(seeAll, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byType(CertificationListScreen, skipOffstage: false),
+        findsOneWidget,
+      );
     });
   });
 }

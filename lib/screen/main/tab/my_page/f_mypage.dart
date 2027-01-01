@@ -30,18 +30,27 @@ class _MyPageFragmentState extends State<MyPageFragment> with NavigationGuard {
   @override
   void initState() {
     super.initState();
-    AppEvents.appResumed.addListener(_onAppResumed);
+    AppEvents.appResumed.addListener(_refreshQuietly);
+    AppEvents.myPageOpened.addListener(_refreshQuietly);
   }
 
   @override
   void dispose() {
-    AppEvents.appResumed.removeListener(_onAppResumed);
+    AppEvents.appResumed.removeListener(_refreshQuietly);
+    AppEvents.myPageOpened.removeListener(_refreshQuietly);
     super.dispose();
   }
 
-  void _onAppResumed() => unawaited(_onRefresh());
+  /// 사용자가 요청하지 않은 새로고침이라 실패해도 알리지 않는다 — 다른 탭을 보는
+  /// 중일 수도 있다.
+  void _refreshQuietly() => unawaited(_refresh.refreshAll());
 
-  Future<void> _onRefresh() => _refresh.refreshAll();
+  Future<void> _onRefresh() async {
+    final succeeded = await _refresh.refreshAll();
+    if (!succeeded && mounted) {
+      context.showErrorSnackbar('refresh_failed'.tr());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +79,8 @@ class _MyPageFragmentState extends State<MyPageFragment> with NavigationGuard {
                 onRefresh: _onRefresh,
                 padding: const EdgeInsets.only(bottom: AppDimens.scrollPaddingBottom),
                 child: RefreshScope(
+                  // 계정이 바뀌면 섹션이 보관하던 이전 계정의 내용을 버린다
+                  key: ValueKey(userId),
                   coordinator: _refresh,
                   child: Column(
                     children: [

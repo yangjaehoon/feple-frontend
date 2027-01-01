@@ -363,6 +363,7 @@ class MainScreenState extends State<MainScreen>
       _visitedTabs.add(index);
       _currentTab = tabs[index];
     });
+    if (_currentTab == TabItem.favorite) AppEvents.myPageOpened.value++;
   }
 
   void _handleOnTapNavigationBarItem(int index) {

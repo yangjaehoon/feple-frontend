@@ -1,6 +1,7 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_assets.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_error_state.dart';
@@ -26,7 +27,7 @@ class ProfileWidget extends StatefulWidget {
 }
 
 class ProfileWidgetState extends State<ProfileWidget>
-    with RefreshableSection<ProfileWidget> {
+    with NavigationGuard, RefreshableSection<ProfileWidget> {
   bool _fetched = false;
   bool _hasError = false;
 
@@ -39,24 +40,26 @@ class ProfileWidgetState extends State<ProfileWidget>
     }
   }
 
-  @override
-  Future<void> refreshSection() => _fetchUser();
-
   Future<void> _fetchUser() async {
-    final hadCachedUser = context.read<UserProvider>().user != null;
     setState(() => _hasError = false);
     try {
-      await context.read<UserProvider>().fetchUser(widget.userId);
+      await refreshSection();
+    } catch (_) {
+      // refreshSection이 기록하고 화면 상태에 반영했다
+    }
+  }
+
+  /// 프로필이 이미 있으면 실패해도 화면을 에러로 덮지 않는다. 연결이 끊긴 동안에는
+  /// 실패로 치지 않는다 — 다른 섹션은 캐시로 답하고, 끊김은 앱 전체 배너가 알린다.
+  @override
+  Future<void> refreshSection() async {
+    final userProvider = context.read<UserProvider>();
+    try {
+      await userProvider.fetchUser(widget.userId);
     } catch (e) {
-      if (!mounted) return;
       debugPrint('profile fetch error: $e');
-      // 프로필이 이미 있으면 화면을 에러로 덮지 않고 토스트로만 알림. 앱 복귀 때마다
-      // 도는 조회라 연결이 끊긴 동안에는 알리지 않는다
-      if (hadCachedUser) {
-        if (!isOffline(e)) context.showErrorSnackbar('refresh_failed'.tr());
-      } else {
-        setState(() => _hasError = true);
-      }
+      if (mounted && userProvider.user == null) setState(() => _hasError = true);
+      if (!isOffline(e)) rethrow;
     }
   }
 
@@ -111,13 +114,10 @@ class ProfileWidgetState extends State<ProfileWidget>
             colors,
             label: 'edit_profile'.tr(),
             icon: Icons.edit_rounded,
-            onPressed: () {
-              Navigator.push(
-                context,
-                SlideRoute(
-                    builder: (context) => const EditProfileWidget()),
-              );
-            },
+            onPressed: () => guardedNavigate(() => Navigator.push(
+                  context,
+                  SlideRoute(builder: (_) => const EditProfileWidget()),
+                )),
           ),
         ],
       ),

@@ -118,7 +118,11 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
       context.showSuccessSnackbar((_isEditMode ? 'diary_edit_success' : 'diary_write_success').tr());
       Navigator.of(context).pop(true);
     } on BannedWordException {
-      if (mounted) setState(() => _contentError = 'post_banned_word'.tr());
+      if (!mounted) return;
+      final message = 'post_banned_word'.tr();
+      setState(() => _contentError = message);
+      // 일기가 길면 입력칸 아래의 오류 문구가 화면 밖에 있을 수 있다
+      context.showErrorSnackbar(message);
     } catch (e) {
       debugPrint('[WriteDiary] submit error: $e');
       if (!mounted) return;

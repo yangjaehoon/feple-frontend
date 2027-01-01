@@ -82,6 +82,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  String? contentError(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField)).decoration?.errorText;
+
   testWidgets('페스티벌 목록을 못 불러오면 알리고, 다시 시도하면 고를 수 있다', (tester) async {
     when(() => festivalService.fetchAll()).thenThrow(Exception('서버 오류'));
     await pump(tester);
@@ -110,11 +113,19 @@ void main() {
 
     await tester.tap(find.text('done'.tr()));
     await tester.pumpAndSettle();
-    expect(find.text('post_banned_word'.tr()), findsOneWidget);
+    expect(contentError(tester), 'post_banned_word'.tr());
+    // 긴 일기에서는 입력칸 아래 문구가 안 보일 수 있어 스낵바로도 알린다
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('post_banned_word'.tr()),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('쓰던 일기'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '고친 일기');
     await tester.pump();
-    expect(find.text('post_banned_word'.tr()), findsNothing);
+    expect(contentError(tester), isNull);
   });
 }

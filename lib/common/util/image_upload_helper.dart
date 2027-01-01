@@ -9,6 +9,10 @@ abstract final class ImageUploadHelper {
   static const String _contentType = 'image/jpeg';
   static const String _ext = 'jpg';
 
+  // 업로드 중에는 화면을 닫을 수 없으므로 끊긴 연결을 무한정 기다리면 안 된다.
+  // 느린 회선에서 여러 장을 함께 올리는 경우를 고려해 넉넉히 둔다
+  static const Duration _uploadTimeout = Duration(seconds: 90);
+
   /// 원본 이미지 바이트를 JPEG로 압축한다 (presign/S3 흐름 — 이미 메모리에
   /// 바이트가 있는 image_picker 결과용).
   static Future<Uint8List> compressToJpeg(Uint8List imageData) =>
@@ -54,11 +58,13 @@ abstract final class ImageUploadHelper {
     final presignResponse = await presignFuture;
     final presign = PresignResult.fromJson(presignResponse.data);
 
-    final putResponse = await http.put(
-      Uri.parse(presign.uploadUrl),
-      headers: {'Content-Type': _contentType},
-      body: compressed,
-    );
+    final putResponse = await http
+        .put(
+          Uri.parse(presign.uploadUrl),
+          headers: {'Content-Type': _contentType},
+          body: compressed,
+        )
+        .timeout(_uploadTimeout);
     if (putResponse.statusCode < 200 || putResponse.statusCode >= 300) {
       debugPrint('[ImageUpload] S3 upload failed: ${putResponse.statusCode}');
       throw Exception('S3 upload failed');

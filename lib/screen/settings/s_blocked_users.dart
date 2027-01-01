@@ -1,9 +1,9 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/block_action_helper.dart';
+import 'package:feple/common/widget/refreshable_list_state.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
-import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_profile_avatar.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
@@ -12,7 +12,6 @@ import 'package:feple/model/blocked_user_model.dart';
 import 'package:feple/service/block_service.dart';
 import 'package:flutter/material.dart';
 import 'package:feple/common/util/responsive_size.dart';
-import 'package:feple/common/util/forced_refresh.dart';
 
 class BlockedUsersScreen extends StatefulWidget {
   const BlockedUsersScreen({super.key});
@@ -21,25 +20,17 @@ class BlockedUsersScreen extends StatefulWidget {
   State<BlockedUsersScreen> createState() => _BlockedUsersScreenState();
 }
 
-class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
+class _BlockedUsersScreenState extends State<BlockedUsersScreen>
+    with RefreshableListState<BlockedUserModel, BlockedUsersScreen> {
   final _service = sl<BlockService>();
-  List<BlockedUserModel>? _list;
-  bool _hasError = false;
+
+  @override
+  Future<List<BlockedUserModel>> fetchItems() => _service.getBlockedUsers();
 
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() { _hasError = false; });
-    try {
-      final result = await _service.getBlockedUsers();
-      if (mounted) setState(() => _list = result);
-    } catch (_) {
-      if (mounted) setState(() => _hasError = true);
-    }
+    loadItems();
   }
 
   Future<void> _unblock(BlockedUserModel user) async {
@@ -51,7 +42,8 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
       block: false,
     );
     if (success && mounted) {
-      setState(() => _list?.removeWhere((u) => u.userId == user.userId));
+      updateItems(
+          (items) => items.where((u) => u.userId != user.userId).toList());
     }
   }
 
@@ -70,25 +62,19 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   }
 
   Widget _buildBody(AbstractThemeColors colors) {
-    if (_hasError) {
-      return ErrorState(message: 'load_error'.tr(), onRetry: _load);
-    }
-    if (_list == null) {
-      return _buildSkeleton(colors);
-    }
-    if (_list!.isEmpty) {
-      return EmptyState(
+    return buildRefreshableBody(
+      colors: colors,
+      displayedItems: items,
+      skeleton: _buildSkeleton(colors),
+      emptyState: EmptyState(
         icon: Icons.block_rounded,
         title: 'no_blocked_users'.tr(),
-      );
-    }
-    return RefreshIndicator(
-      color: colors.activate,
-      onRefresh: () => withForcedRefresh(_load),
-      child: ListView.separated(
-        itemCount: _list!.length,
+      ),
+      listBuilder: (users) => ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: users.length,
         separatorBuilder: (_, _) => Divider(height: 1, color: colors.listDivider),
-        itemBuilder: (_, i) => AnimatedListItem(index: i, child: _buildItem(_list![i], colors)),
+        itemBuilder: (_, i) => AnimatedListItem(index: i, child: _buildItem(users[i], colors)),
       ),
     );
   }

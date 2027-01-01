@@ -72,6 +72,20 @@ void main() {
   });
 
   group('BlockedUsersScreen 빈 목록', () {
+    testWidgets('빈 화면에서도 당겨서 새로고침할 수 있다', (tester) async {
+      var callCount = 0;
+      when(() => mockService.getBlockedUsers())
+          .thenAnswer((_) async => ++callCount == 1 ? [] : [_user(nickname: '철수')]);
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      await tester.fling(
+          find.text('no_blocked_users'.tr()), const Offset(0, 600), 1000);
+      await tester.pumpAndSettle();
+
+      expect(find.text('철수'), findsOneWidget);
+    });
+
     testWidgets('차단한 유저가 없으면 안내 문구를 보여준다', (tester) async {
       when(() => mockService.getBlockedUsers()).thenAnswer((_) async => []);
 
@@ -134,6 +148,22 @@ void main() {
   });
 
   group('BlockedUsersScreen 에러', () {
+    testWidgets('새로고침에 실패해도 보던 목록이 남는다', (tester) async {
+      var callCount = 0;
+      when(() => mockService.getBlockedUsers()).thenAnswer((_) async {
+        if (++callCount > 1) throw Exception('네트워크 오류');
+        return [_user(nickname: '철수')];
+      });
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      await tester.fling(find.text('철수'), const Offset(0, 600), 1000);
+      await tester.pumpAndSettle();
+
+      expect(callCount, 2);
+      expect(find.text('철수'), findsOneWidget);
+    });
+
     testWidgets('로드 실패 시 에러 상태와 재시도 버튼을 보여준다', (tester) async {
       var callCount = 0;
       when(() => mockService.getBlockedUsers()).thenAnswer((_) async {
@@ -145,7 +175,7 @@ void main() {
       await _pump(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('load_error'.tr()), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
 
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();

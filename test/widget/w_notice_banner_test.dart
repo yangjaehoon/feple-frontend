@@ -79,6 +79,46 @@ void main() {
       expect(find.text('공지'), findsNothing);
     });
 
+    testWidgets('배너 아래에 상태 표시줄 높이의 빈칸이 생기지 않는다', (tester) async {
+      const bodyKey = Key('body');
+      await tester.pumpWidget(_host(
+        const MediaQuery(
+          data: MediaQueryData(
+            size: Size(800, 600),
+            padding: EdgeInsets.only(top: 40),
+            viewPadding: EdgeInsets.only(top: 40),
+          ),
+          child: NoticeBanner(
+            message: '공지',
+            child: SafeArea(child: SizedBox.expand(key: bodyKey)),
+          ),
+        ),
+      ));
+      final bannerBottom = tester
+          .getBottomLeft(find
+              .ancestor(of: find.text('공지'), matching: find.byType(Container))
+              .first)
+          .dy;
+      expect(tester.getTopLeft(find.byKey(bodyKey)).dy, bannerBottom);
+
+      // 배너가 없으면 상태 표시줄 여백이 돌아온다
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+      expect(tester.getTopLeft(find.byKey(bodyKey)).dy, 40);
+    });
+
+    testWidgets('배너를 닫아도 본문의 상태가 유지된다', (tester) async {
+      await tester.pumpWidget(_host(
+        const NoticeBanner(message: '공지', child: Scaffold(body: TextField())),
+      ));
+      await tester.enterText(find.byType(TextField), '작성 중');
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump();
+
+      expect(find.text('작성 중'), findsOneWidget);
+    });
+
     testWidgets('닫은 뒤 문구가 바뀌면 다시 뜬다', (tester) async {
       await Prefs.dismissedNoticeMessage.set('옛 공지');
 

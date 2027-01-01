@@ -81,6 +81,24 @@ class _WithdrawalReasonSheetContentState extends State<_WithdrawalReasonSheetCon
     );
   }
 
+  Widget _buildDetailField() {
+    return Semantics(
+      label: 'withdrawal_reason_detail_hint'.tr(),
+      child: TextField(
+        controller: _detailController,
+        decoration: InputDecoration(
+          hintText: 'withdrawal_reason_detail_hint'.tr(),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+          ),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        ),
+        maxLines: 2,
+        maxLength: _maxDetailLength,
+      ),
+    );
+  }
+
   Widget _buildActions(AbstractThemeColors colors) {
     return Row(
       children: [
@@ -143,21 +161,7 @@ class _WithdrawalReasonSheetContentState extends State<_WithdrawalReasonSheetCon
               const SizedBox(height: AppDimens.space12),
               _buildReasonList(colors),
               const SizedBox(height: AppDimens.space8),
-              Semantics(
-                label: 'withdrawal_reason_detail_hint'.tr(),
-                child: TextField(
-                  controller: _detailController,
-                  decoration: InputDecoration(
-                    hintText: 'withdrawal_reason_detail_hint'.tr(),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
-                  maxLines: 2,
-                  maxLength: _maxDetailLength,
-                ),
-              ),
+              _buildDetailField(),
               const SizedBox(height: AppDimens.space16),
               _buildActions(colors),
             ],

@@ -18,6 +18,7 @@ import 'package:feple/screen/main/tab/search/festival_information/f_festival_inf
 import 'package:feple/service/certification_service.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/widget/refreshable_list_state.dart';
 import 'package:flutter/material.dart';
 
 import 'cert_status_style.dart';
@@ -36,6 +37,7 @@ class CertificationListScreen extends StatefulWidget {
 
 class _CertificationListScreenState extends State<CertificationListScreen>
     with
+        RefreshableListState<CertificationModel, CertificationListScreen>,
         FilteredStatusListState<CertificationModel, CertStatus,
             CertificationListScreen> {
   final _certService = sl<CertificationService>();
@@ -117,7 +119,7 @@ class _CertificationListScreenState extends State<CertificationListScreen>
     );
     if (result != true || !mounted) return;
     context.showSuccessSnackbar('cert_submit_success'.tr());
-    unawaited(loadItems());
+    unawaited(refreshItems());
   }
 
   Future<void> _openRatingSheet(CertificationModel cert) async {

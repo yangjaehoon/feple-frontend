@@ -97,5 +97,35 @@ void main() {
 
       expect(find.text('복구된 스크랩'), findsOneWidget);
     });
+
+    testWidgets('새로고침에 실패해도 보던 목록을 유지하고 알린다', (tester) async {
+      when(() => mockService.fetchMyScraps())
+          .thenAnswer((_) async => [_post(title: '보던 스크랩')]);
+      await pump(tester);
+      await tester.pumpAndSettle();
+
+      when(() => mockService.fetchMyScraps())
+          .thenAnswer((_) async => throw Exception('서버 오류'));
+      await tester.fling(find.text('보던 스크랩'), const Offset(0, 300), 1000);
+      await tester.pumpAndSettle();
+
+      expect(find.text('보던 스크랩'), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+    });
+
+    testWidgets('오류 화면에서 당기면 다시 불러온다', (tester) async {
+      when(() => mockService.fetchMyScraps())
+          .thenAnswer((_) async => throw Exception('서버 오류'));
+      await pump(tester);
+      await tester.pumpAndSettle();
+
+      when(() => mockService.fetchMyScraps())
+          .thenAnswer((_) async => [_post(title: '복구된 스크랩')]);
+      await tester.fling(
+          find.text('err_fetch_data'.tr()), const Offset(0, 300), 1000);
+      await tester.pumpAndSettle();
+
+      expect(find.text('복구된 스크랩'), findsOneWidget);
+    });
   });
 }

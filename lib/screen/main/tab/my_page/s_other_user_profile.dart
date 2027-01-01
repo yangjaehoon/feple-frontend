@@ -2,6 +2,7 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/bottom_sheet_helper.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_refreshable_center.dart';
@@ -53,7 +54,8 @@ class _OtherUserProfileScreenState extends State<OtherUserProfileScreen> with Na
   AppUser? _user;
   int? _postCount;
   List<CertificationModel>? _certifications;
-  bool _hasError = false;
+  // 보여줄 프로필이 없을 때의 조회 실패. 프로필이 있으면 항상 null
+  Object? _loadError;
   bool _isBlocked = false;
   bool _isBlockLoading = false;
 
@@ -64,24 +66,48 @@ class _OtherUserProfileScreenState extends State<OtherUserProfileScreen> with Na
   }
 
   Future<void> _load() async {
-    setState(() { _hasError = false; });
+    setState(() => _loadError = null);
+    await _fetchProfile();
+  }
+
+  /// 실패해도 보던 프로필을 오류 화면으로 바꾸지 않고 알리기만 한다.
+  Future<void> _refresh() async {
+    final error = await _fetchProfile();
+    if (error != null && mounted) {
+      context.showErrorSnackbar(fetchFailureText(error));
+    }
+  }
+
+  /// 프로필을 다시 읽어 화면에 반영한다. 실패하면 그 원인을 돌려준다.
+  Future<Object?> _fetchProfile() async {
+    final userFuture = _userService.fetchUser(widget.userId);
+    final statsFuture = _activityService.fetchStats(widget.userId);
+    final certificationsFuture =
+        _certService.getPublicCertifications(widget.userId);
     try {
-      final (user, stats, certifications) = await (
-        _userService.fetchUser(widget.userId),
-        _activityService.fetchStats(widget.userId),
-        _certService.getPublicCertifications(widget.userId),
-      ).wait;
-      if (!mounted) return;
+      // record의 .wait는 원본 예외를 ParallelWaitError로 감싸 연결 오류를 구분할 수 없게 한다
+      await Future.wait([userFuture, statsFuture, certificationsFuture]);
+      final user = await userFuture;
+      final stats = await statsFuture;
+      final certifications = await certificationsFuture;
+      if (!mounted) return null;
       setState(() {
         _user = user;
         _postCount = stats.postCount;
         _certifications = certifications;
+        _loadError = null;
       });
-    } catch (_) {
-      if (mounted) setState(() => _hasError = true);
-      return;
+    } catch (e) {
+      debugPrint('[OtherUserProfile] 프로필 로드 실패: $e');
+      if (mounted && _user == null) setState(() => _loadError = e);
+      return e;
     }
-    // 차단 여부는 부가 정보 — 조회 실패로 프로필 전체를 에러 화면으로 만들지 않음
+    await _loadBlockStatus();
+    return null;
+  }
+
+  // 차단 여부는 부가 정보 — 조회 실패로 프로필 전체를 에러 화면으로 만들지 않음
+  Future<void> _loadBlockStatus() async {
     try {
       final blockedList = await _blockService.getBlockedUsers();
       if (mounted) setState(() => _isBlocked = blockedList.any((u) => u.userId == widget.userId));
@@ -127,8 +153,10 @@ class _OtherUserProfileScreenState extends State<OtherUserProfileScreen> with Na
           Expanded(
             child: RefreshIndicator(
               color: colors.activate,
-              onRefresh: () => withForcedRefresh(_load),
-              child: _hasError ? _buildError() : _buildBody(colors),
+              onRefresh: () => withForcedRefresh(_refresh),
+              child: _loadError != null
+                  ? _buildError(_loadError!)
+                  : _buildBody(colors),
             ),
           ),
         ],
@@ -224,9 +252,9 @@ class _OtherUserProfileScreenState extends State<OtherUserProfileScreen> with Na
     );
   }
 
-  Widget _buildError() {
+  Widget _buildError(Object error) {
     return RefreshableCenter(
-      child: ErrorState(message: 'load_error'.tr(), onRetry: _load),
+      child: ErrorState.network(error, onRetry: _load),
     );
   }
 

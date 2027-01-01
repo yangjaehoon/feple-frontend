@@ -31,7 +31,7 @@ class UserDiaryFeedSheet extends StatefulWidget {
 class _UserDiaryFeedSheetState extends State<UserDiaryFeedSheet> {
   bool _isLoading = true;
   bool _isLoadingMore = false;
-  bool _hasError = false;
+  Object? _loadError;
   final List<FestivalDiaryModel> _diaries = [];
   int _page = 0;
   bool _hasNext = false;
@@ -44,7 +44,7 @@ class _UserDiaryFeedSheetState extends State<UserDiaryFeedSheet> {
 
   Future<void> _load(int page) async {
     if (page == 0) {
-      setState(() { _isLoading = true; _hasError = false; });
+      setState(() { _isLoading = true; _loadError = null; });
     } else {
       if (_isLoadingMore || !_hasNext) return;
       setState(() => _isLoadingMore = true);
@@ -69,7 +69,7 @@ class _UserDiaryFeedSheetState extends State<UserDiaryFeedSheet> {
       setState(() {
         _isLoading = false;
         _isLoadingMore = false;
-        if (page == 0) _hasError = true;
+        if (page == 0) _loadError = e;
       });
     }
   }
@@ -118,8 +118,12 @@ class _UserDiaryFeedSheetState extends State<UserDiaryFeedSheet> {
 
   Widget _buildBody(AbstractThemeColors colors, ScrollController scrollController) {
     if (_isLoading) return const ListRowSkeleton();
-    if (_hasError) {
-      return ErrorState(message: 'diary_load_failed'.tr(), onRetry: () => _load(0));
+    if (_loadError case final error?) {
+      return ErrorState.network(
+        error,
+        operationErrorKey: 'diary_load_failed',
+        onRetry: () => _load(0),
+      );
     }
     if (_diaries.isEmpty) {
       return EmptyState(icon: Icons.menu_book_outlined, title: 'diary_public_feed_empty'.tr());

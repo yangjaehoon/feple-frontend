@@ -93,8 +93,7 @@ class PagedPostListView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (controller.isLoading) return const PostSkeletonList();
     if (controller.hasError) {
-      // ErrorState는 스스로 스크롤된다 — RefreshableCenter로 감싸면 스크롤이 겹쳐
-      // 당겨서 새로고침이 동작하지 않는다
+      // ErrorState는 화면을 채우는 자리에서 스스로 스크롤된다
       return ErrorState.network(controller.error!, onRetry: controller.load);
     }
     if (controller.posts.isEmpty) return RefreshableCenter(child: emptyState);

@@ -2,11 +2,10 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/widget/refreshable_list_state.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_app_network_image.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
-import 'package:feple/common/widget/w_error_state.dart';
-import 'package:feple/common/widget/w_refreshable_center.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/common/widget/w_surface_card.dart';
@@ -16,7 +15,6 @@ import 'package:feple/screen/main/tab/my_page/s_write_festival_diary.dart';
 import 'package:feple/service/festival_diary_service.dart';
 import 'package:flutter/material.dart';
 import 'package:feple/common/util/responsive_size.dart';
-import 'package:feple/common/util/forced_refresh.dart';
 
 class FestivalDiaryListScreen extends StatefulWidget {
   const FestivalDiaryListScreen({super.key});
@@ -25,27 +23,17 @@ class FestivalDiaryListScreen extends StatefulWidget {
   State<FestivalDiaryListScreen> createState() => _FestivalDiaryListScreenState();
 }
 
-class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen> {
+class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen>
+    with RefreshableListState<FestivalDiaryModel, FestivalDiaryListScreen> {
   final _diaryService = sl<FestivalDiaryService>();
-  List<FestivalDiaryModel> _diaries = [];
-  bool _isLoading = true;
-  Object? _loadError;
+
+  @override
+  Future<List<FestivalDiaryModel>> fetchItems() => _diaryService.getMyDiaries();
 
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() { _isLoading = true; _loadError = null; });
-    try {
-      final list = await _diaryService.getMyDiaries();
-      if (mounted) setState(() { _diaries = list; _isLoading = false; });
-    } catch (e) {
-      debugPrint('[DiaryList] 로드 실패: $e');
-      if (mounted) setState(() { _loadError = e; _isLoading = false; });
-    }
+    loadItems();
   }
 
   Future<void> _openWriteScreen({FestivalDiaryModel? existing}) async {
@@ -53,7 +41,7 @@ class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen> {
       context,
       SlideRoute(builder: (_) => WriteFestivalDiaryScreen(existing: existing)),
     );
-    if (result == true) unawaited(_load());
+    if (result == true) unawaited(refreshItems());
   }
 
   Future<void> _delete(FestivalDiaryModel diary) async {
@@ -67,7 +55,7 @@ class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen> {
     try {
       await _diaryService.delete(diary.id);
       if (!mounted) return;
-      setState(() => _diaries.removeWhere((d) => d.id == diary.id));
+      setState(() => items = items.where((d) => d.id != diary.id).toList());
       context.showInfoSnackbar('diary_delete_success'.tr());
     } catch (e) {
       debugPrint('[DiaryList] 삭제 실패: $e');
@@ -119,39 +107,37 @@ class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen> {
   }
 
   Widget _buildBody(AbstractThemeColors colors) {
-    return RefreshIndicator(
-      onRefresh: () => withForcedRefresh(_load),
-      color: colors.activate,
-      child: _isLoading
-          ? _buildSkeleton(colors)
-          : _loadError != null
-              ? RefreshableCenter(child: ErrorState.network(_loadError!, onRetry: _load))
-              : _diaries.isEmpty
-                  ? RefreshableCenter(
-                      child: EmptyState(
-                        icon: Icons.menu_book_outlined,
-                        title: 'diary_no_history'.tr(),
-                        subtitle: 'diary_no_history_hint'.tr(),
-                      ),
-                    )
-                  : ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      itemCount: _diaries.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: AppDimens.space10),
-                      itemBuilder: (context, index) {
-                        final diary = _diaries[index];
-                        return AnimatedListItem(
-                          index: index,
-                          child: _DiaryCard(
-                            key: ValueKey(diary.id),
-                            diary: diary,
-                            onTap: () => _openWriteScreen(existing: diary),
-                            onDelete: () => _delete(diary),
-                          ),
-                        );
-                      },
-                    ),
+    return buildRefreshableBody(
+      colors: colors,
+      displayedItems: items,
+      skeleton: _buildSkeleton(colors),
+      emptyState: EmptyState(
+        icon: Icons.menu_book_outlined,
+        title: 'diary_no_history'.tr(),
+        subtitle: 'diary_no_history_hint'.tr(),
+      ),
+      listBuilder: _buildList,
+    );
+  }
+
+  Widget _buildList(List<FestivalDiaryModel> diaries) {
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: diaries.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppDimens.space10),
+      itemBuilder: (context, index) {
+        final diary = diaries[index];
+        return AnimatedListItem(
+          index: index,
+          child: _DiaryCard(
+            key: ValueKey(diary.id),
+            diary: diary,
+            onTap: () => _openWriteScreen(existing: diary),
+            onDelete: () => _delete(diary),
+          ),
+        );
+      },
     );
   }
 

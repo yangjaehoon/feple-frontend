@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:feple/app.dart';
-import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
 import 'package:feple/common/theme/custom_theme_scope.dart';
@@ -115,17 +114,5 @@ void main() {
     await tester.pump();
 
     expect(tabNavigator.canPop(), isFalse);
-  });
-
-  testWidgets('마이페이지 탭에 들어올 때마다 새로고침 신호를 보낸다', (tester) async {
-    await _pumpApp(tester, FakeUserProvider());
-    final state = tester.state<MainScreenState>(find.byType(MainScreen));
-    final before = AppEvents.myPageOpened.value;
-
-    state.switchToTab(TabItem.festivalList);
-    expect(AppEvents.myPageOpened.value, before);
-
-    state.switchToTab(TabItem.favorite);
-    expect(AppEvents.myPageOpened.value, before + 1);
   });
 }

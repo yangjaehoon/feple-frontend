@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -195,5 +196,18 @@ void main() {
     // 이걸 빠뜨리면 알림함에 들어갔다 나오기 전까지 벨 배지와 앱 아이콘
     // 배지가 0으로 남는다.
     verify(() => mockNotificationCountable.getUnreadCount()).called(1);
+  });
+
+  // 탭은 계속 살아 있어서, 이 신호가 없으면 다른 탭에서 쓴 글이 통계에 반영되지 않는다.
+  testWidgets('마이페이지 탭에 들어올 때마다 새로고침 신호를 보낸다', (tester) async {
+    await _pumpMainScreen(tester, FakeUserProvider());
+    final state = tester.state<MainScreenState>(find.byType(MainScreen));
+    final before = AppEvents.myPageOpened.value;
+
+    state.switchToTab(TabItem.communityBoard);
+    expect(AppEvents.myPageOpened.value, before);
+
+    state.switchToTab(TabItem.favorite);
+    expect(AppEvents.myPageOpened.value, before + 1);
   });
 }

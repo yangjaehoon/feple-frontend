@@ -95,8 +95,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   Future<void> _onTap(NotificationModel item) async {
     if (_navigatingId != null) return;
-    await _notifier.markRead(item);
-    if (!mounted) return;
+    // 응답을 기다리면 그동안 아무 표시가 없고, 다시 눌러 화면이 두 번 열릴 수 있다
+    unawaited(_notifier.markRead(item));
     await navigateAfterFetch<Widget?>(
       context,
       fetch: () =>
@@ -109,6 +109,17 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   void _setNavigatingId(bool loading, int id) {
     if (mounted) setState(() => _navigatingId = loading ? id : null);
+  }
+
+  Future<void> _onMarkAllRead() async {
+    final success = await _notifier.markAllRead();
+    if (!mounted) return;
+    if (!success) {
+      context.showErrorSnackbar('save_failed'.tr());
+    } else if (_notifier.filter != NotificationFilter.all) {
+      // 지금 안 보이는 종류까지 함께 바뀐 것을 알린다
+      context.showSuccessSnackbar('notif_mark_all_read_done'.tr());
+    }
   }
 
   Future<void> _onDeleteAll() async {
@@ -163,7 +174,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
         label: 'notif_settings'.tr(),
         colors: colors,
       ),
-      if (_notifier.items.isNotEmpty) ...[
+      // 서버는 필터와 상관없이 모두 지운다 — 안 보이는 알림까지 모르고 지우지
+      // 않도록 전체를 보고 있을 때만 보여준다
+      if (_notifier.filter == NotificationFilter.all &&
+          _notifier.items.isNotEmpty) ...[
         const PopupMenuDivider(height: 1),
         buildPopupMenuItem(
           value: 'delete_all',
@@ -279,7 +293,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     ? colors.activate
                     : colors.textSecondary.withValues(alpha: 0.3),
               ),
-              onPressed: _notifier.hasUnread ? _notifier.markAllRead : null,
+              onPressed: _notifier.hasUnread ? _onMarkAllRead : null,
             ),
             PopupMenuButton<String>(
               tooltip: 'notif_settings'.tr(),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:feple/injection.dart';
 import 'package:feple/model/notification_model.dart';
 import 'package:feple/model/notification_page.dart';
@@ -387,5 +389,162 @@ void main() {
       expect(notifier.items.map((n) => n.id), [1, 2]);
       expect(notifier.deleteError, isNotNull);
     });
+  });
+
+  group('필터 전환 중 늦게 도착한 응답', () {
+    late Map<NotificationFilter, Completer<NotificationPage>> firstPages;
+
+    setUp(() {
+      firstPages = {
+        for (final f in NotificationFilter.values) f: Completer<NotificationPage>(),
+      };
+      when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+          .thenAnswer((i) => firstPages[
+                  i.namedArguments[#filter] as NotificationFilter]!
+              .future);
+    });
+
+    test('이전 필터의 첫 페이지가 새 목록을 덮어쓰지 않는다', () async {
+      unawaited(notifier.load());
+      notifier.setFilter(NotificationFilter.cert);
+
+      firstPages[NotificationFilter.cert]!.complete(_page([_item(10)]));
+      await pumpEventQueue();
+      firstPages[NotificationFilter.all]!.complete(_page([_item(1), _item(2)]));
+      await pumpEventQueue();
+
+      expect(notifier.items.map((n) => n.id), [10]);
+      expect(notifier.isLoading, false);
+    });
+
+    test('이전 필터의 첫 페이지가 먼저 와도 로딩 상태를 유지한다', () async {
+      unawaited(notifier.load());
+      notifier.setFilter(NotificationFilter.cert);
+
+      firstPages[NotificationFilter.all]!.complete(_page([_item(1)]));
+      await pumpEventQueue();
+
+      expect(notifier.items, isEmpty);
+      expect(notifier.isLoading, true);
+    });
+
+    test('이전 필터의 다음 페이지가 새 목록에 섞이지 않는다', () async {
+      firstPages[NotificationFilter.all]!
+          .complete(_page([_item(1)], hasMore: true));
+      await notifier.load();
+      final nextPage = Completer<NotificationPage>();
+      when(() => mockService.fetchPage(1, filter: any(named: 'filter')))
+          .thenAnswer((_) => nextPage.future);
+      unawaited(notifier.loadMore());
+
+      firstPages[NotificationFilter.cert]!.complete(_page([_item(10)]));
+      notifier.setFilter(NotificationFilter.cert);
+      await pumpEventQueue();
+      nextPage.complete(_page([_item(2)]));
+      await pumpEventQueue();
+
+      expect(notifier.items.map((n) => n.id), [10]);
+      expect(notifier.isLoadingMore, false);
+    });
+  });
+
+  group('목록이 밀렸을 때 추가 로드', () {
+    // 서버처럼 오프셋으로 잘라 주는 가짜 목록 — 최신(큰 id)이 앞에 온다
+    late List<NotificationModel> server;
+
+    setUp(() async {
+      server = [for (var id = 50; id > 0; id--) _item(id)];
+      when(() => mockService.fetchPage(any(), filter: any(named: 'filter')))
+          .thenAnswer((i) async {
+        final start = (i.positionalArguments.first as int) * 20;
+        return _page(
+          server.skip(start).take(20).toList(),
+          hasMore: start + 20 < server.length,
+        );
+      });
+      when(() => mockService.delete(any())).thenAnswer((i) async {
+        server.removeWhere((n) => n.id == i.positionalArguments.first);
+      });
+      await notifier.load();
+    });
+
+    Future<void> loadAll() async {
+      for (var i = 0; i < 5; i++) {
+        await notifier.loadMore();
+      }
+    }
+
+    test('알림을 지운 뒤에도 다음 알림을 건너뛰지 않는다', () async {
+      for (final item in notifier.items.take(3).toList()) {
+        notifier.removeLocally(item);
+        await notifier.confirmDismiss(item);
+      }
+
+      await loadAll();
+
+      expect(notifier.items.map((n) => n.id), [for (var id = 47; id > 0; id--) id]);
+    });
+
+    test('새 알림이 도착해 밀려도 같은 알림이 두 번 나오지 않는다', () async {
+      server.insertAll(0, [_item(52), _item(51)]);
+
+      await loadAll();
+
+      expect(notifier.items.map((n) => n.id), [for (var id = 50; id > 0; id--) id]);
+    });
+
+    test('많이 지워 화면을 못 채우면 다음 알림을 이어서 불러온다', () async {
+      for (final item in notifier.items.take(11).toList()) {
+        notifier.removeLocally(item);
+      }
+      await pumpEventQueue();
+
+      expect(notifier.items.length, 29);
+    });
+  });
+
+  group('삭제 대기 중 필터 변경', () {
+    setUp(() async {
+      when(() => mockService.fetchPage(0, filter: NotificationFilter.all))
+          .thenAnswer((_) async => _page([_item(1), _item(2)]));
+      when(() => mockService.fetchPage(0, filter: NotificationFilter.cert))
+          .thenAnswer((_) async => _page([_item(10)]));
+      await notifier.load();
+    });
+
+    test('개별 삭제를 취소해도 다른 필터 목록에 끼어들지 않는다', () async {
+      final item = notifier.items.first;
+      notifier.removeLocally(item);
+      notifier.setFilter(NotificationFilter.cert);
+      await pumpEventQueue();
+
+      notifier.undoDismiss(item);
+      await pumpEventQueue();
+
+      expect(notifier.items.map((n) => n.id), [10]);
+    });
+
+    test('전체 삭제 대기 중에는 다른 필터에서도 숨기고, 취소하면 다시 보여준다', () async {
+      notifier.removeAllLocally();
+      notifier.setFilter(NotificationFilter.cert);
+      await pumpEventQueue();
+      expect(notifier.items, isEmpty);
+
+      notifier.undoDeleteAll();
+      await pumpEventQueue();
+
+      expect(notifier.items.map((n) => n.id), [10]);
+    });
+  });
+
+  test('모두 읽음 저장에 실패하면 false를 돌려주고 안 읽음으로 되돌린다', () async {
+    when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+        .thenAnswer((_) async => _page([_item(1), _item(2, read: true)]));
+    when(() => mockService.markAllRead()).thenThrow(Exception('network'));
+    await notifier.load();
+
+    expect(await notifier.markAllRead(), false);
+
+    expect(notifier.items.map((n) => n.read), [false, true]);
   });
 }

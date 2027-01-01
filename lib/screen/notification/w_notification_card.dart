@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/util/image_cache_key.dart';
 import 'package:feple/common/widget/w_surface_card.dart';
 import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/model/notification_model.dart';
@@ -102,6 +103,7 @@ class NotificationCard extends StatelessWidget {
     if (item.imageUrl != null) {
       final image = CachedNetworkImage(
         imageUrl: item.imageUrl!,
+        cacheKey: signedImageCacheKey(item.imageUrl!),
         width: width,
         height: height,
         memCacheWidth: 80,
@@ -159,14 +161,14 @@ class NotificationCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
+        // 줄 수를 제한하지 않는다 — 공지·거절 사유는 전문을 볼 다른 화면이 없다
+        // (서버가 255자로 제한)
         Text(
           item.displayBody(isEnglish),
           style: TextStyle(
             fontSize: AppDimens.fontSizeSm,
             color: colors.textSecondary,
           ),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: AppDimens.space4),
         Text(

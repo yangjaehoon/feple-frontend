@@ -5,6 +5,7 @@ import 'package:feple/model/notification_model.dart';
 import 'package:feple/screen/notification/notification_type_style.dart';
 import 'package:feple/screen/notification/w_notification_card.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,6 +72,17 @@ void main() {
 
       expect(find.text('새 댓글'), findsOneWidget);
       expect(find.text('댓글이 달렸어요'), findsOneWidget);
+    });
+
+    testWidgets('긴 본문도 잘리지 않고 끝까지 보여준다', (tester) async {
+      final body = '공지 내용입니다. ' * 25;
+      await _pump(tester, item: _item(body: body));
+
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.text(body), matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, false);
+      expect(paragraph.maxLines, isNull);
     });
 
     testWidgets('안 읽은 알림이면 읽지 않음 표시가 보인다', (tester) async {

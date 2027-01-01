@@ -362,6 +362,7 @@
   "notifications": "알림",
   "no_notifications": "새로운 알림이 없습니다.",
   "mark_all_read": "전체 읽음",
+  "notif_mark_all_read_done": "모든 종류의 알림을 읽음으로 바꿨습니다.",
   "notif_cert_approved": "인증 승인",
   "notif_cert_rejected": "인증 거절",
   "notif_new_comment": "새 댓글",

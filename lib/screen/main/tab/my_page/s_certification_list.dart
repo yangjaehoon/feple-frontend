@@ -111,9 +111,34 @@ class _CertificationListScreenState extends State<CertificationListScreen>
   Future<void> _openSubmitSheet() async {
     final result = await showAppBottomSheet<bool>(
       context,
+      // 끌어내리기는 업로드 중 닫기 방지(PopScope)를 거치지 않는다
+      enableDrag: false,
       builder: (_) => SubmitCertificationSheet(certService: _certService),
     );
-    if (result == true) unawaited(loadItems());
+    if (result != true || !mounted) return;
+    context.showSuccessSnackbar('cert_submit_success'.tr());
+    unawaited(loadItems());
+  }
+
+  Future<void> _openRatingSheet(CertificationModel cert) async {
+    final result = await showRatingSheet(
+      context,
+      festivalTitle: cert.displayFestivalTitle(context.isEnglish),
+      initialRating: cert.myRating,
+      initialReview: cert.myReview,
+      onSubmit: (result) =>
+          _certService.submitRating(cert.id, result.rating, result.review),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      items = [
+        for (final item in items)
+          item.id == cert.id
+              ? item.withRating(result.rating, result.review)
+              : item,
+      ];
+    });
+    context.showInfoSnackbar('rating_submit_success'.tr());
   }
 
   Widget _buildFilterChips() {
@@ -148,7 +173,7 @@ class _CertificationListScreenState extends State<CertificationListScreen>
             child: _CertCard(
               key: ValueKey(cert.id),
               cert: cert,
-              certService: _certService,
+              onRatingTap: () => _openRatingSheet(cert),
             ),
           );
         },
@@ -197,27 +222,17 @@ class _CertificationListScreenState extends State<CertificationListScreen>
 
 class _CertCard extends StatefulWidget {
   final CertificationModel cert;
-  final CertificationService certService;
+  final VoidCallback onRatingTap;
 
-  const _CertCard({super.key, required this.cert, required this.certService});
+  const _CertCard({super.key, required this.cert, required this.onRatingTap});
 
   @override
   State<_CertCard> createState() => _CertCardState();
 }
 
 class _CertCardState extends State<_CertCard> with NavigationGuard {
-  late int? _rating;
-  late String? _review;
-  bool _isSubmitting = false;
   // 포스터 탭 → fetchById → 화면 전환까지 아무 피드백 없이 멈춰 보이는 걸 방지
   bool _isLoadingFestival = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _rating = widget.cert.myRating;
-    _review = widget.cert.myReview;
-  }
 
   Future<void> _navigateToFestival() async {
     await guardedNavigate(() => navigateAfterFetch(
@@ -229,45 +244,6 @@ class _CertCardState extends State<_CertCard> with NavigationGuard {
       },
       errorTag: 'CertCard',
     ));
-  }
-
-  Future<void> _openRatingSheet() async {
-    if (_isSubmitting) return;
-    final result = await showAppBottomSheet<({int rating, String? review})>(
-      context,
-      builder: (_) => RatingSheet(
-        festivalTitle: widget.cert.displayFestivalTitle(context.isEnglish),
-        initialRating: _rating,
-        initialReview: _review,
-      ),
-    );
-    if (result == null) return;
-    setState(() {
-      _isSubmitting = true;
-    });
-    try {
-      await widget.certService.submitRating(
-        widget.cert.id,
-        result.rating,
-        result.review,
-      );
-      if (mounted) {
-        setState(() {
-          _rating = result.rating;
-          _review = result.review;
-          _isSubmitting = false;
-        });
-        context.showInfoSnackbar('rating_submit_success'.tr());
-      }
-    } catch (e) {
-      debugPrint('[CertCard] 별점 저장 실패: $e');
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-        context.showErrorSnackbar('rating_submit_failed'.tr());
-      }
-    }
   }
 
   @override
@@ -383,38 +359,30 @@ class _CertCardState extends State<_CertCard> with NavigationGuard {
   }
 
   Widget _buildRatingSection(AbstractThemeColors colors) {
-    if (_isSubmitting) {
-      return SizedBox(
-        height: 20,
-        width: 20,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: colors.activate,
-        ),
-      );
-    }
-    if (_rating != null) {
+    final rating = widget.cert.myRating;
+    final review = widget.cert.myReview;
+    if (rating != null) {
       return Semantics(
         button: true,
-        label: '${'rating_star_label'.tr(args: ['$_rating'])} · ${'reviews_edit_rating'.tr()}',
+        label: '${'rating_star_label'.tr(args: ['$rating'])} · ${'reviews_edit_rating'.tr()}',
         child: GestureDetector(
-          onTap: _openRatingSheet,
+          onTap: widget.onRatingTap,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               ...List.generate(
                 5,
                 (i) => Icon(
-                  i < _rating! ? Icons.star_rounded : Icons.star_outline_rounded,
+                  i < rating ? Icons.star_rounded : Icons.star_outline_rounded,
                   size: 16,
                   color: Colors.amber,
                 ),
               ),
-              if (_review != null && _review!.isNotEmpty) ...[
+              if (review != null && review.isNotEmpty) ...[
                 const SizedBox(width: AppDimens.space6),
                 Flexible(
                   child: Text(
-                    _review!,
+                    review,
                     style: TextStyle(
                       fontSize: AppDimens.fontSizeXxs,
                       color: colors.textSecondary,
@@ -430,7 +398,7 @@ class _CertCardState extends State<_CertCard> with NavigationGuard {
       );
     }
     return GestureDetector(
-      onTap: _openRatingSheet,
+      onTap: widget.onRatingTap,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

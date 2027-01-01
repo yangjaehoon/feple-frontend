@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/exception/banned_word_exception.dart';
@@ -50,6 +52,8 @@ Future<T> withBannedWordCheck<T>(
 
 /// 타임아웃·연결 오류면 'connection_error', 그 외(서버 에러 포함)면 [operationErrorKey] 반환.
 String networkAwareErrorKey(Object e, String operationErrorKey) {
+  // S3 업로드는 Dio가 아닌 http로 보내 타임아웃이 TimeoutException으로 온다
+  if (e is TimeoutException) return 'connection_error';
   if (e is DioException) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:

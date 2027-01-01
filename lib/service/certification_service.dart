@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/image_upload_helper.dart';
 import 'package:feple/model/my_certification_status.dart';
 import 'package:feple/model/certification_model.dart';
@@ -26,16 +27,19 @@ class CertificationService {
     );
   }
 
-  /// 타 유저의 승인된 인증 뱃지 목록 조회 (공개)
-  Future<List<CertificationModel>> getPublicCertifications(int userId) async {
-    final response = await DioClient.dio.get('/users/$userId/certifications');
-    return response.toModelList(CertificationModel.fromJson);
-  }
+  /// 타 유저의 승인된 인증 뱃지 목록 조회 (공개, 최근 신청순)
+  Future<List<CertificationModel>> getPublicCertifications(int userId) =>
+      _fetchNewestFirst('/users/$userId/certifications');
 
-  /// 내 인증 목록 조회
-  Future<List<CertificationModel>> getMyCertifications() async {
-    final response = await DioClient.dio.get('/certifications');
-    return response.toModelList(CertificationModel.fromJson);
+  /// 내 인증 목록 조회 (최근 신청순)
+  Future<List<CertificationModel>> getMyCertifications() =>
+      _fetchNewestFirst('/certifications');
+
+  /// 서버는 순서를 보장하지 않는다. 신청할 때마다 새 id가 붙으므로 id로 정렬한다.
+  Future<List<CertificationModel>> _fetchNewestFirst(String path) async {
+    final response = await DioClient.dio.get(path);
+    return response.toModelList(CertificationModel.fromJson)
+      ..sort((a, b) => b.id.compareTo(a.id));
   }
 
   /// 특정 페스티벌의 인증 상태 및 내 별점 정보 단건 조회
@@ -49,9 +53,12 @@ class CertificationService {
 
   /// 인증된 페스티벌에 별점 및 한줄 후기 제출
   Future<void> submitRating(int certId, int rating, String? review) async {
-    await DioClient.dio.put(
-      '/certifications/$certId/rating',
-      data: {'rating': rating, 'review': review},
+    await withBannedWordCheck(
+      () => DioClient.dio.put(
+        '/certifications/$certId/rating',
+        data: {'rating': rating, 'review': review},
+      ),
+      defaultField: 'review',
     );
   }
 

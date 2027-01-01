@@ -1,16 +1,11 @@
 import 'package:feple/common/common.dart';
-import 'package:feple/common/util/bottom_sheet_helper.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/certification_submit_helper.dart';
-import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/widget/w_bottom_sheet_handle.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
-import 'package:feple/common/widget/w_skeleton_box.dart';
-import 'package:feple/injection.dart';
 import 'package:feple/model/festival_model.dart';
-import 'package:feple/screen/main/tab/my_page/w_festival_search_sheet.dart';
+import 'package:feple/screen/main/tab/my_page/w_festival_picker_field.dart';
 import 'package:feple/service/certification_service.dart';
-import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -26,131 +21,97 @@ class SubmitCertificationSheet extends StatefulWidget {
 }
 
 class _SubmitCertificationSheetState extends State<SubmitCertificationSheet> {
-  List<FestivalModel> _festivals = [];
   FestivalModel? _selectedFestival;
-  bool _loadingFestivals = true;
-  bool _festivalLoadError = false;
-  Object? _festivalLoadErrorCause;
   bool _submitting = false;
   bool _submitSuccess = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadFestivals();
-  }
-
-  Future<void> _loadFestivals() async {
-    if (mounted) {
-      setState(() {
-        _loadingFestivals = true;
-        _festivalLoadError = false;
-      });
-    }
-    try {
-      final festivals = await sl<FestivalService>().fetchAll();
-      if (mounted) {
-        setState(() {
-          _festivals = festivals;
-          _loadingFestivals = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _loadingFestivals = false;
-          _festivalLoadError = true;
-          _festivalLoadErrorCause = e;
-        });
-      }
-    }
-  }
-
-  Future<void> _showFestivalSearchSheet() async {
-    final result = await showAppBottomSheet<FestivalModel>(
-      context,
-      builder: (_) => FestivalSearchSheet(festivals: _festivals),
-    );
-    if (!mounted) return;
-    if (result != null) {
-      setState(() => _selectedFestival = result);
-    }
-  }
-
   Future<void> _submit() async {
     if (_submitting) return;
-    if (_selectedFestival == null) {
+    final festival = _selectedFestival;
+    if (festival == null) {
       context.showInfoSnackbar('select_festival_required_msg'.tr());
       return;
     }
 
-    final picker = ImagePicker();
-    final XFile? picked;
+    // 사진 선택 전에 잠가야 빠르게 두 번 눌러도 선택 창이 한 번만 열린다
+    setState(() => _submitting = true);
+    final success = await _pickAndUpload(festival.id);
+    if (!mounted) return;
+    if (!success) {
+      setState(() => _submitting = false);
+      return;
+    }
+    setState(() => _submitSuccess = true);
+    await Future.delayed(AppDimens.animSuccessDelay);
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
+  Future<bool> _pickAndUpload(int festivalId) async {
+    final Uint8List imageData;
     try {
-      picked = await picker.pickImage(
+      final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         maxWidth: 1920,
         maxHeight: 1920,
       );
-    } on PlatformException catch (e) {
+      if (picked == null) return false;
+      imageData = await picked.readAsBytes();
+    } catch (e) {
       debugPrint('image pick error: $e');
       if (mounted) context.showErrorSnackbar('photo_pick_failed'.tr());
-      return;
+      return false;
     }
-    if (picked == null || !mounted) return;
-
-    setState(() => _submitting = true);
-    final Uint8List imageData = await picked.readAsBytes();
-    if (!mounted) return;
-    final success = await submitCertification(
+    if (!mounted) return false;
+    return submitCertification(
       context,
       certService: widget.certService,
-      festivalId: _selectedFestival!.id,
+      festivalId: festivalId,
       imageData: imageData,
     );
-    if (!mounted) return;
-    if (success) {
-      setState(() {
-        _submitting = false;
-        _submitSuccess = true;
-      });
-      await Future.delayed(AppDimens.animSuccessDelay);
-      if (!mounted) return;
-      Navigator.pop(context, true);
-    } else {
-      setState(() => _submitting = false);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
-    return Material(
-      color: colors.backgroundMain,
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(AppDimens.shapeSheet),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom:
-              MediaQuery.viewInsetsOf(context).bottom +
-              kBottomNavigationBarHeight +
-              MediaQuery.paddingOf(context).bottom +
-              24,
+    // 올리는 중에 닫으면 신청은 접수되는데 목록에는 반영되지 않는다
+    return PopScope(
+      canPop: !_submitting,
+      child: Material(
+        color: colors.backgroundMain,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppDimens.shapeSheet),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: AppDimens.space12),
-            const BottomSheetHandle(),
-            _buildSheetHeader(colors),
-            _buildFestivalSelector(colors),
-            const SizedBox(height: AppDimens.space16),
-            _buildSubmitButton(colors),
-          ],
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom:
+                MediaQuery.viewInsetsOf(context).bottom +
+                kBottomNavigationBarHeight +
+                MediaQuery.paddingOf(context).bottom +
+                24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppDimens.space12),
+              const BottomSheetHandle(),
+              _buildSheetHeader(colors),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: FestivalPickerField(
+                  selected: _selectedFestival,
+                  onChanged: (festival) =>
+                      setState(() => _selectedFestival = festival),
+                  enabled: !_submitting,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space16),
+              _buildSubmitButton(colors),
+            ],
+          ),
         ),
       ),
     );
@@ -183,79 +144,6 @@ class _SubmitCertificationSheetState extends State<SubmitCertificationSheet> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildFestivalSelector(AbstractThemeColors colors) {
-    if (_loadingFestivals) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20),
-        child: SkeletonBox(
-          height: 50,
-          borderRadius: BorderRadius.all(
-            Radius.circular(AppDimens.cardRadiusTiny),
-          ),
-        ),
-      );
-    }
-    if (_festivalLoadError) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, color: colors.error, size: 18),
-            const SizedBox(width: AppDimens.space8),
-            Expanded(
-              child: Text(
-                networkAwareErrorKey(
-                  _festivalLoadErrorCause!,
-                  'err_fetch_data',
-                ).tr(),
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeSm,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: _loadFestivals,
-              child: Text(
-                'retry'.tr(),
-                style: TextStyle(
-                  color: colors.activate,
-                  fontSize: AppDimens.fontSizeSm,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: InkWell(
-        onTap: _showFestivalSearchSheet,
-        borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny),
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: 'tab_concert'.tr(),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
-            suffixIcon: const Icon(Icons.arrow_drop_down),
-          ),
-          isEmpty: _selectedFestival == null,
-          child: Text(
-            _selectedFestival?.displayTitle(context.isEnglish) ?? '',
-            style: const TextStyle(fontSize: AppDimens.fontSizeMd),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ),
     );
   }
 

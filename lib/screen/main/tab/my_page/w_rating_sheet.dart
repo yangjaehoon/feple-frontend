@@ -1,22 +1,52 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/exception/banned_word_exception.dart';
+import 'package:feple/common/util/bottom_sheet_helper.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/widget/w_bottom_sheet_handle.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:flutter/material.dart';
 
-/// 별점·한줄평 입력 바텀시트.
-/// Navigator.pop으로 ({rating, review})를 반환합니다.
+typedef RatingResult = ({int rating, String? review});
+
+/// 별점·한줄평 입력 시트를 열고, 저장에 성공하면 저장한 값을 돌려준다.
+///
+/// 끌어내리기는 작성 중 확인(PopScope)을 거치지 않고 시트를 닫으므로 막는다.
+Future<RatingResult?> showRatingSheet(
+  BuildContext context, {
+  required String festivalTitle,
+  required int? initialRating,
+  required String? initialReview,
+  required Future<void> Function(RatingResult result) onSubmit,
+}) =>
+    showAppBottomSheet<RatingResult>(
+      context,
+      useRootNavigator: true,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (_) => RatingSheet(
+        festivalTitle: festivalTitle,
+        initialRating: initialRating,
+        initialReview: initialReview,
+        onSubmit: onSubmit,
+      ),
+    );
+
+/// 별점·한줄평 입력 바텀시트. 저장이 끝날 때까지 열려 있어, 실패해도 쓴 내용이 남는다.
+/// 성공하면 Navigator.pop으로 [RatingResult]를 반환한다.
 class RatingSheet extends StatefulWidget {
   final String festivalTitle;
   final int? initialRating;
   final String? initialReview;
+  final Future<void> Function(RatingResult result) onSubmit;
 
   const RatingSheet({
     super.key,
     required this.festivalTitle,
     this.initialRating,
     this.initialReview,
+    required this.onSubmit,
   });
 
   @override
@@ -25,6 +55,9 @@ class RatingSheet extends StatefulWidget {
 
 class _RatingSheetState extends State<RatingSheet> {
   int _selectedRating = 0;
+  bool _isSubmitting = false;
+  String? _reviewError;
+  String? _submitError;
   late final TextEditingController _reviewController;
 
   @override
@@ -47,6 +80,7 @@ class _RatingSheetState extends State<RatingSheet> {
   }
 
   Future<void> _handleClose() async {
+    if (_isSubmitting) return;
     if (!_isDirty) {
       Navigator.pop(context);
       return;
@@ -61,13 +95,41 @@ class _RatingSheetState extends State<RatingSheet> {
     if (confirmed && ctx.mounted) Navigator.pop(ctx);
   }
 
-  void _submit() {
-    if (_selectedRating == 0) return;
+  Future<void> _submit() async {
+    if (_selectedRating == 0 || _isSubmitting) return;
     final review = _reviewController.text.trim();
-    Navigator.pop(context, (
+    final result = (
       rating: _selectedRating,
       review: review.isEmpty ? null : review,
-    ));
+    );
+    setState(() {
+      _isSubmitting = true;
+      _reviewError = null;
+      _submitError = null;
+    });
+    try {
+      await widget.onSubmit(result);
+      if (mounted) Navigator.pop(context, result);
+    } catch (e) {
+      debugPrint('[RatingSheet] 별점 저장 실패: $e');
+      if (mounted) _showSubmitError(e);
+    }
+  }
+
+  // 스낵바는 이 시트 뒤에 가려지므로 시트 안에 표시한다
+  void _showSubmitError(Object error) {
+    setState(() {
+      _isSubmitting = false;
+      if (error is BannedWordException) {
+        _reviewError = 'post_banned_word'.tr();
+      } else {
+        _submitError = networkAwareErrorKey(error, 'rating_submit_failed').tr();
+      }
+    });
+  }
+
+  void _onReviewChanged(String _) {
+    if (_reviewError != null) setState(() => _reviewError = null);
   }
 
   Widget _buildHeader(AbstractThemeColors colors) {
@@ -101,7 +163,9 @@ class _RatingSheetState extends State<RatingSheet> {
           label: 'rating_star_label'.tr(args: ['${i + 1}']),
           selected: i < _selectedRating,
           child: GestureDetector(
-            onTap: () => setState(() => _selectedRating = i + 1),
+            onTap: _isSubmitting
+                ? null
+                : () => setState(() => _selectedRating = i + 1),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Icon(
@@ -121,10 +185,13 @@ class _RatingSheetState extends State<RatingSheet> {
   Widget _buildReviewField(AbstractThemeColors colors) {
     return TextField(
       controller: _reviewController,
+      enabled: !_isSubmitting,
+      onChanged: _onReviewChanged,
       maxLength: 100,
       maxLines: 2,
       style: TextStyle(fontSize: AppDimens.fontSizeMd, color: colors.textTitle),
       decoration: InputDecoration(
+        errorText: _reviewError,
         hintText: 'rating_review_hint'.tr(),
         hintStyle: TextStyle(color: colors.textSecondary),
         counterStyle: TextStyle(
@@ -191,11 +258,21 @@ class _RatingSheetState extends State<RatingSheet> {
                   _buildStarRow(),
                   const SizedBox(height: AppDimens.space20),
                   _buildReviewField(colors),
+                  if (_submitError case final message?) ...[
+                    const SizedBox(height: AppDimens.space4),
+                    Text(
+                      message,
+                      style: TextStyle(
+                        fontSize: AppDimens.fontSizeSm,
+                        color: colors.error,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppDimens.space12),
                   LoadingButton(
                     label: 'done'.tr(),
                     onPressed: _selectedRating > 0 ? _submit : null,
-                    isLoading: false,
+                    isLoading: _isSubmitting,
                     backgroundColor: colors.activate,
                   ),
                   const SizedBox(height: AppDimens.space16),

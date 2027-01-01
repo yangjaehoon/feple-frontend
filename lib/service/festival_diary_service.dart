@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/image_upload_helper.dart';
 import 'package:feple/model/festival_diary_model.dart';
 import 'package:feple/model/festival_diary_page.dart';
@@ -21,14 +22,16 @@ class FestivalDiaryService {
         imageData: bytes,
       ),
     ));
-    await DioClient.dio.post(
-      '/diaries',
-      data: {
-        'festivalId': festivalId,
-        'content': content,
-        'visibility': visibility.value,
-        'photoKeys': uploaded.map((p) => p.objectKey).toList(),
-      },
+    await withBannedWordCheck(
+      () => DioClient.dio.post(
+        '/diaries',
+        data: {
+          'festivalId': festivalId,
+          'content': content,
+          'visibility': visibility.value,
+          'photoKeys': uploaded.map((p) => p.objectKey).toList(),
+        },
+      ),
     );
   }
 
@@ -49,9 +52,11 @@ class FestivalDiaryService {
 
   /// 일기 내용/공개범위 수정
   Future<void> update(int diaryId, String content, DiaryVisibility visibility) async {
-    await DioClient.dio.put(
-      '/diaries/$diaryId',
-      data: {'content': content, 'visibility': visibility.value},
+    await withBannedWordCheck(
+      () => DioClient.dio.put(
+        '/diaries/$diaryId',
+        data: {'content': content, 'visibility': visibility.value},
+      ),
     );
   }
 

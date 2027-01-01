@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:feple/common/exception/banned_word_exception.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
@@ -151,6 +153,11 @@ void main() {
     test('connectionError이면 connection_error 반환', () {
       final e = _makeException(type: DioExceptionType.connectionError);
       expect(networkAwareErrorKey(e, 'post_failed'), 'connection_error');
+    });
+
+    test('사진 업로드 시간 초과(TimeoutException)면 connection_error 반환', () {
+      expect(networkAwareErrorKey(TimeoutException('upload'), 'post_failed'),
+          'connection_error');
     });
 
     test('서버 500이면 operationErrorKey 반환', () {

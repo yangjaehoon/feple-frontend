@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -209,5 +210,32 @@ void main() {
 
     state.switchToTab(TabItem.favorite);
     expect(AppEvents.myPageOpened.value, before + 1);
+  });
+
+  // 일기·프로필 수정 화면의 작성 중 확인이 안드로이드 뒤로가기에서도 떠야 한다.
+  testWidgets('뒤로가기는 탭 안 화면의 닫기 방지를 건너뛰지 않는다', (tester) async {
+    await _pumpMainScreen(tester, FakeUserProvider());
+    final state = tester.state<MainScreenState>(find.byType(MainScreen));
+    final tabNavigator = state
+        .navigatorKeys[TabItem.values.indexOf(TabItem.search)].currentState!;
+    var blockedCount = 0;
+    unawaited(tabNavigator.push(MaterialPageRoute(
+      builder: (_) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) blockedCount++;
+        },
+        child: const Scaffold(body: Text('DRAFT')),
+      ),
+    )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('DRAFT'), findsOneWidget);
+    expect(blockedCount, 1);
   });
 }

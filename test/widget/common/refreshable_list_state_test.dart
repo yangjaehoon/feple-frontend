@@ -51,6 +51,12 @@ class _ListScreenState extends State<_ListScreen>
 void main() {
   late _Requests requests;
 
+  // 첫 pump에서 응답이 상태에 반영되고, 그때 예약된 프레임은 다음 pump에서 그려진다
+  Future<void> settleResponse(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump();
+  }
+
   Future<_ListScreenState> pump(WidgetTester tester) async {
     requests = _Requests();
     await tester.pumpWidget(CustomThemeHolder(
@@ -59,7 +65,7 @@ void main() {
       child: MaterialApp(home: _ListScreen(requests)),
     ));
     requests.pending[0].complete(['A', 'B']);
-    await tester.pump();
+    await settleResponse(tester);
     return tester.state<_ListScreenState>(find.byType(_ListScreen));
   }
 
@@ -69,11 +75,11 @@ void main() {
 
     state.updateItems((items) => items.where((i) => i != 'B').toList());
     requests.pending[1].complete(['A', 'B']); // 삭제 전에 읽은 목록
-    await tester.pump();
+    await settleResponse(tester);
     expect(find.text('B'), findsNothing);
 
     requests.pending[2].complete(['A', 'C']);
-    await tester.pump();
+    await settleResponse(tester);
     expect(find.text('C'), findsOneWidget);
   });
 
@@ -103,8 +109,7 @@ void main() {
     unawaited(state.refreshItems(silent: true));
 
     requests.pending[1].completeError(Exception('서버 오류'));
-    await tester.pump();
-    await tester.pump();
+    await settleResponse(tester);
 
     expect(find.text('err_fetch_data'.tr()), findsOneWidget);
     expect(find.text('A'), findsOneWidget);

@@ -59,7 +59,8 @@ class UserService {
     return response.toModelList(FestivalModel.fromJson);
   }
 
-  Future<void> updateProfileImage(int userId, XFile image) async {
+  /// 새 사진의 주소를 돌려준다 — 서버가 옛 사진 파일을 지우므로 바로 바꿔 보여줘야 한다.
+  Future<String?> updateProfileImage(int userId, XFile image) async {
     // 원본(최대 12MP)을 그대로 멀티파트로 올리면 현장 저신호에서 자주 실패 →
     // JPEG로 압축 후 전송. 경로 기반 압축이라 원본을 힙에 통째로 올리지 않음
     final compressed = await ImageUploadHelper.compressFileToJpeg(image.path);
@@ -70,7 +71,9 @@ class UserService {
         contentType: DioMediaType('image', 'jpeg'),
       ),
     });
-    await DioClient.dio.post('/users/$userId/profile-image', data: formData);
+    final response =
+        await DioClient.dio.post('/users/$userId/profile-image', data: formData);
+    return AppUser.fromJson(extractJsonMap(response.data)).profileImageUrl;
   }
 
   Future<void> updateNickname(int userId, String nickname) =>

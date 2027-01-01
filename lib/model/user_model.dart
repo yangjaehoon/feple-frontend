@@ -35,13 +35,14 @@ class AppUser {
 
   AppUser copyWith({
     String? nickname,
+    String? profileImageUrl,
     String? bio,
     DateTime? nicknameChangedAt,
     bool? ageVerificationRequired,
   }) => AppUser(
     id: id,
     nickname: nickname ?? this.nickname,
-    profileImageUrl: profileImageUrl,
+    profileImageUrl: profileImageUrl ?? this.profileImageUrl,
     level: level,
     bio: bio ?? this.bio,
     nicknameChangedAt: nicknameChangedAt ?? this.nicknameChangedAt,

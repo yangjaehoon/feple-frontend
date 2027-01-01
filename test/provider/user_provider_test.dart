@@ -582,6 +582,18 @@ void main() {
       expect(provider.user?.nicknameChangedAt, isNotNull);
     });
 
+    test('사진만 바꾸면 새 주소만 반영하고 나머지는 유지한다', () async {
+      final provider = await make();
+      await provider.setUser(_user(nickname: '그대로'));
+
+      await provider.applyProfileEdit(42,
+          profileImageUrl: 'https://img.example.com/new.jpg');
+
+      expect(provider.currentProfileImageUrl, 'https://img.example.com/new.jpg');
+      expect(provider.user?.nickname, '그대로');
+      expect(provider.user?.nicknameChangedAt, isNull);
+    });
+
     test('다른 계정의 프로필 저장 결과는 반영하지 않는다', () async {
       final provider = await make();
       await provider.setUser(_user(id: 7, nickname: '새 계정'));

@@ -270,7 +270,7 @@ void main() {
       verify(() => mockUserService.updateNickname(1, '새닉네임')).called(1);
     });
 
-    testWidgets('저장 뒤 재조회만 실패하면 성공으로 안내하고 저장한 값을 보여준다', (tester) async {
+    testWidgets('저장한 값을 재조회 없이 바로 반영하고 성공으로 안내한다', (tester) async {
       when(() => mockUserService.updateBio(1, '새 소개')).thenAnswer((_) async {});
       when(() => mockUserService.updateNickname(1, '새닉네임')).thenAnswer((_) async {});
       final provider = await pump(tester, user: _user(bio: '기존 소개'));

@@ -166,18 +166,8 @@ class _EditProfileWidgetState extends State<EditProfileWidget> {
       await userProvider.applyProfileEdit(user.id, nickname: newNickname);
     }
     if (pickedImage != null) {
-      await userService.updateProfileImage(user.id, pickedImage);
-      await userProvider.applyProfileEdit(user.id);
-    }
-    await _refetchProfile(userProvider, user.id);
-  }
-
-  /// 저장은 이미 끝났으므로 재조회 실패를 저장 실패로 알리지 않는다.
-  Future<void> _refetchProfile(UserProvider userProvider, int userId) async {
-    try {
-      await userProvider.fetchUser(userId);
-    } catch (e) {
-      debugPrint('profile refetch error: $e');
+      final imageUrl = await userService.updateProfileImage(user.id, pickedImage);
+      await userProvider.applyProfileEdit(user.id, profileImageUrl: imageUrl);
     }
   }
 
@@ -200,7 +190,12 @@ class _EditProfileWidgetState extends State<EditProfileWidget> {
     UserProvider userProvider,
     int userId,
   ) async {
-    await _refetchProfile(userProvider, userId);
+    try {
+      await userProvider.fetchUser(userId);
+    } catch (e) {
+      // 재조회가 실패해도 이미 저장된 항목은 userProvider에 반영돼 있다
+      debugPrint('profile refetch error: $e');
+    }
     final current = userProvider.user;
     if (current == null || !mounted) return;
     setState(() {

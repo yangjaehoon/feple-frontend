@@ -69,19 +69,20 @@ class UserProvider with ChangeNotifier {
     await _applyUser(me);
   }
 
-  /// 서버에 저장된 프로필 변경을 재조회 없이 반영한다. 재조회가 실패해도 저장한 값이
-  /// 화면에 남고, 저장 전에 출발한 조회가 늦게 와서 되돌리지도 못한다. 사진은 새 주소를
-  /// 서버만 알기 때문에 값 없이 호출해 늦은 조회만 막고, 이어서 [fetchUser]로 받는다.
+  /// 서버에 저장된 프로필 변경을 재조회 없이 반영한다. 저장 전에 출발한 조회가
+  /// 늦게 와서 되돌리지도 못한다([_applyUser]가 세대를 올린다).
   Future<void> applyProfileEdit(
     int userId, {
     String? nickname,
     String? bio,
+    String? profileImageUrl,
   }) async {
     final me = _user;
     if (me == null || me.id != userId || _isLoggingOut) return;
     await _applyUser(me.copyWith(
       nickname: nickname,
       bio: bio,
+      profileImageUrl: profileImageUrl,
       nicknameChangedAt: nickname == null ? null : DateTime.now(),
     ));
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
@@ -117,6 +118,22 @@ void main() {
       verifyNever(() => messaging.getToken());
       verify(() => messaging.deleteToken()).called(1);
       expect(() => server.takeRequest(), throwsException);
+    });
+
+    test('기기 토큰 폐기가 끝나기 전에는 새로 등록하지 않는다', () async {
+      final deletion = Completer<void>();
+      when(() => messaging.deleteToken()).thenAnswer((_) => deletion.future);
+      when(() => messaging.getToken()).thenAnswer((_) async => null);
+      final unregistering = service.unregister();
+      await pumpEventQueue();
+
+      final registering = service.register();
+      await pumpEventQueue();
+      verifyNever(() => messaging.getToken());
+
+      deletion.complete();
+      await Future.wait([unregistering, registering]);
+      verify(() => messaging.getToken()).called(1);
     });
 
     test('JWT가 있으면 현재 토큰으로 서버에서 삭제한다', () async {

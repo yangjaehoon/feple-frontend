@@ -15,8 +15,13 @@ class FcmTokenService {
 
   FcmTokenService(this._messaging);
 
+  /// 진행 중인 토큰 폐기. 시간이 지나도 네이티브 쪽 폐기는 계속되므로, 끝나기 전에
+  /// 받은 토큰은 곧 쓸 수 없게 된다.
+  Future<void>? _tokenDeletion;
+
   Future<void> register({String language = 'ko'}) async {
     try {
+      await _tokenDeletion?.timeout(_tokenTimeout, onTimeout: () {});
       if (Platform.isIOS) {
         await _messaging.getAPNSToken().timeout(_tokenTimeout);
       }
@@ -48,7 +53,10 @@ class FcmTokenService {
   Future<void> unregister() async {
     try {
       if (await _deleteFromServer()) return;
-      await _messaging.deleteToken().timeout(_tokenTimeout);
+      final deletion = _messaging.deleteToken();
+      // 실패는 아래에서 기록한다 — 나중에 기다리는 쪽에서는 끝났는지만 중요하다
+      _tokenDeletion = deletion.catchError((Object _) {});
+      await deletion.timeout(_tokenTimeout);
     } catch (e, st) {
       _reportFailure('기기 토큰 폐기', e, st);
     }

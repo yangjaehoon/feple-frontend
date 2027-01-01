@@ -91,9 +91,8 @@ void main() {
       running++;
       maxRunning = running > maxRunning ? running : maxRunning;
       await Future<void>.delayed(const Duration(milliseconds: 10));
+      running--;
     });
-    when(() => tokenService.register(language: any(named: 'language')))
-        .thenAnswer((_) async => running--);
 
     await Future.wait([service.resumeSession(), service.resumeSession()]);
 
@@ -148,6 +147,23 @@ void main() {
           .called(1);
     });
 
+    test('안드로이드에서 완전히 거부돼 창이 안 뜨면 false를 돌려준다', () async {
+      stubStatus(AuthorizationStatus.notDetermined);
+      final denied = MockNotificationSettings();
+      when(() => denied.authorizationStatus)
+          .thenReturn(AuthorizationStatus.deniedPermanently);
+      when(() => messaging.requestPermission(alert: true, badge: true, sound: true))
+          .thenAnswer((_) async => denied);
+
+      expect(await service.requestPermissionIfUndecided(), isFalse);
+    });
+
+    test('완전히 거부한 상태도 알림이 꺼진 것으로 본다', () async {
+      stubStatus(AuthorizationStatus.deniedPermanently);
+
+      expect(await service.isOsNotificationsOff(), isTrue);
+    });
+
     test('이미 거부했으면 묻지 않고 false를 돌려준다', () async {
       stubStatus(AuthorizationStatus.denied);
 
@@ -169,7 +185,7 @@ void main() {
       await expectLater(service.stop(), completes);
     });
 
-    test('설정이 도는 중에 불려도 설정이 끝난 뒤에 정리해 리스너와 토큰 등록이 남지 않는다', () async {
+    test('설정이 도는 중에 불리면 리스너도 토큰 등록도 남지 않는다', () async {
       final events = <String>[];
       final refreshController = StreamController<String>.broadcast();
       addTearDown(refreshController.close);
@@ -184,8 +200,52 @@ void main() {
       await service.stop();
       await setup;
 
-      expect(events, ['register', 'unregister']);
+      expect(events, ['unregister']);
       expect(refreshController.hasListener, isFalse);
+    });
+
+    // 등록 요청이 401로 끝나면 그 요청 안에서 로그아웃(→ stop)이 불린다.
+    test('토큰 등록이 로그아웃을 불러도 서로 기다리다 멈추지 않는다', () async {
+      when(() => tokenService.register(language: any(named: 'language')))
+          .thenAnswer((_) => service.stop());
+
+      await service.resumeSession().timeout(const Duration(seconds: 1));
+
+      verify(() => tokenService.unregister()).called(greaterThanOrEqualTo(1));
+    });
+
+    test('앱을 연 알림의 조회가 로그아웃을 불러도 멈추지 않는다', () async {
+      when(() => messaging.getInitialMessage()).thenAnswer(
+          (_) async => const RemoteMessage(data: {'type': 'FESTIVAL', 'linkId': '7'}));
+      when(() => navHandler.navigate(any())).thenAnswer((_) => service.stop());
+
+      await service.resumeSession().timeout(const Duration(seconds: 1));
+
+      verify(() => navHandler.navigate(any())).called(1);
+    });
+
+    test('진행 중이던 등록이 뒤늦게 끝나면 한 번 더 지우고, 다음 로그인은 그 뒤에 등록한다',
+        () async {
+      final events = <String>[];
+      final firstRegister = Completer<void>();
+      when(() => tokenService.register(language: any(named: 'language')))
+          .thenAnswer((_) async {
+        if (!firstRegister.isCompleted) await firstRegister.future;
+        events.add('register');
+      });
+      when(() => tokenService.unregister())
+          .thenAnswer((_) async => events.add('unregister'));
+      final firstSession = service.resumeSession();
+      await pumpEventQueue();
+
+      await service.stop();
+      final nextSession = service.resumeSession();
+      await pumpEventQueue();
+      expect(events, ['unregister']);
+
+      firstRegister.complete();
+      await Future.wait([firstSession, nextSession]);
+      expect(events, ['unregister', 'register', 'unregister', 'register']);
     });
 
     test('토큰을 폐기하며 생긴 새 토큰을 다시 등록하지 않도록 구독부터 끊는다', () async {

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
 import 'package:feple/common/data/preference/prefs.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
+import 'package:feple/common/widget/w_tap_loading_indicator.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/model/festival_preview.dart';
@@ -222,6 +225,26 @@ void main() {
     });
   });
 
+  group('UnifiedSearchScreen 제안 로딩 표시', () {
+    testWidgets('id가 같은 아티스트와 페스티벌 중 누른 항목에만 로딩을 표시한다', (tester) async {
+      when(() => mockSearchService.suggestions(any())).thenAnswer((_) async => const [
+            SearchSuggestion('아이유', SearchType.artist, id: 1),
+            SearchSuggestion('아이페스타', SearchType.festival, id: 1),
+          ]);
+      when(() => mockArtistService.fetchArtistById(1))
+          .thenAnswer((_) => Completer<Artist>().future);
+
+      await _pump(tester);
+      await tester.enterText(find.byType(TextField), '아이');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(_richText('아이유'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(TapLoadingIndicator), findsOneWidget);
+    });
+  });
+
   group('UnifiedSearchScreen 검색 결과', () {
     testWidgets('로딩 후 탭별로 결과를 보여준다', (tester) async {
       when(() => mockSearchService.search('아이유')).thenAnswer((_) async => SearchResult(
@@ -241,6 +264,49 @@ void main() {
       expect(_richText('서울재즈'), findsOneWidget);
       expect(_richText('공지글'), findsOneWidget);
       expect(find.text('search_all'.tr()), findsOneWidget);
+    });
+
+    testWidgets('한글 조합 중에 검색 버튼을 눌러도 결과를 보여준다', (tester) async {
+      when(() => mockSearchService.search('아이유')).thenAnswer((_) async =>
+          SearchResult(artists: [_artist()], festivals: [], posts: []));
+
+      await _pump(tester);
+      await tester.showKeyboard(find.byType(TextField));
+      tester.testTextInput.updateEditingValue(const TextEditingValue(
+        text: '아이유',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 2, end: 3),
+      ));
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // 자동완성 디바운스까지 통과
+
+      expect(find.text('search_all'.tr()), findsOneWidget);
+      verifyNever(() => mockSearchService.suggestions(any()));
+    });
+
+    testWidgets('결과가 보일 때 커서만 옮기면 유지되고, 글자를 바꾸면 자동완성으로 돌아간다', (tester) async {
+      when(() => mockSearchService.search('아이유')).thenAnswer((_) async =>
+          SearchResult(artists: [_artist()], festivals: [], posts: []));
+      when(() => mockSearchService.suggestions(any())).thenAnswer((_) async => []);
+
+      await _pump(tester);
+      await tester.enterText(find.byType(TextField), '아이유');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final controller =
+          tester.widget<TextField>(find.byType(TextField)).controller!;
+      controller.selection = const TextSelection.collapsed(offset: 1);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('search_all'.tr()), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '아이');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('search_all'.tr()), findsNothing);
+      verify(() => mockSearchService.suggestions('아이')).called(1);
     });
 
     testWidgets('검색 결과가 없으면 빈 상태를 보여준다', (tester) async {

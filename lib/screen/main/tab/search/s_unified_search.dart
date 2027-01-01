@@ -40,6 +40,8 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen>
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   final _debounce = Debouncer(AppDimens.debounceSearch);
+  // 컨트롤러 알림이 실제 글자 변경인지 가리기 위한 직전 입력값
+  String _lastText = '';
   late final TabController _tabController;
 
   bool _isLoading = false;
@@ -61,7 +63,7 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen>
   final _suggestionsNotifier = ValueNotifier<List<SearchSuggestion>>([]);
   List<String> _recentSearches = [];
   // 제안 탭 → fetchById → 화면 전환까지 아무 피드백 없이 멈춰 보이는 걸 방지
-  int? _navigatingSuggestionId;
+  SearchSuggestion? _navigatingSuggestion;
 
   @override
   void initState() {
@@ -94,6 +96,10 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen>
   // ── search ────────────────────────────────────────────────────────────────
 
   void _onTextChanged() {
+    // 컨트롤러는 커서 이동이나 한글 조합 종료(포커스 해제)에도 알림을 보낸다.
+    // 글자가 그대로인데 반응하면 방금 띄운 검색 결과가 사라진다.
+    if (_controller.text == _lastText) return;
+    _lastText = _controller.text;
     // setState 대신 필드만 갱신 — _controller 자체가 이미 Listenable이라 build()의
     // AnimatedBuilder가 이 변경을 감지해서 본문만 다시 그림 (검색바는 그대로 유지)
     _searched = false;
@@ -180,7 +186,7 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen>
     _suggestToken.cancel();
     await guardedNavigate(() async {
       _focusNode.unfocus();
-      setState(() => _navigatingSuggestionId = suggestion.id);
+      setState(() => _navigatingSuggestion = suggestion);
       await _addRecentSearch(suggestion.label.trim());
       try {
         if (suggestion.type == SearchType.artist) {
@@ -200,7 +206,7 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen>
         debugPrint('[Search] 직접 이동 실패: $e');
         if (mounted) unawaited(_search(suggestion.label));
       } finally {
-        if (mounted) setState(() => _navigatingSuggestionId = null);
+        if (mounted) setState(() => _navigatingSuggestion = null);
       }
     });
   }
@@ -291,7 +297,7 @@ class _UnifiedSearchScreenState extends State<UnifiedSearchScreen>
     return SearchSuggestionsView(
       suggestions: _suggestionsNotifier.value,
       highlightKeyword: _controller.text.trim(),
-      navigatingId: _navigatingSuggestionId,
+      navigatingSuggestion: _navigatingSuggestion,
       onSelect: _selectSuggestion,
     );
   }

@@ -9,18 +9,18 @@ import 'package:feple/screen/main/tab/search/search_style.dart';
 import 'package:flutter/material.dart';
 
 /// 입력 중 자동완성 목록 — 아티스트/페스티벌 그룹으로 나눠 보여준다.
-/// id가 있는 항목은 탭 시 상세로 바로 이동(로딩 중이면 [navigatingId]로 표시).
+/// id가 있는 항목은 탭 시 상세로 바로 이동(로딩 중이면 [navigatingSuggestion]으로 표시).
 class SearchSuggestionsView extends StatelessWidget {
   final List<SearchSuggestion> suggestions;
   final String highlightKeyword;
-  final int? navigatingId;
+  final SearchSuggestion? navigatingSuggestion;
   final ValueChanged<SearchSuggestion> onSelect;
 
   const SearchSuggestionsView({
     super.key,
     required this.suggestions,
     required this.highlightKeyword,
-    required this.navigatingId,
+    required this.navigatingSuggestion,
     required this.onSelect,
   });
 
@@ -69,8 +69,8 @@ class SearchSuggestionsView extends StatelessWidget {
   ) {
     return List.generate(items.length, (i) {
       final suggestion = items[i];
-      final isLoading =
-          suggestion.id != null && navigatingId == suggestion.id;
+      // 아티스트와 페스티벌은 id가 겹칠 수 있어 id가 아니라 항목 자체로 비교한다
+      final isLoading = identical(suggestion, navigatingSuggestion);
       return Column(
         children: [
           ListTile(

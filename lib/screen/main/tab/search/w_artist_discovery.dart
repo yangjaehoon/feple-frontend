@@ -37,7 +37,10 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
   final _artistService = sl<ArtistService>();
   final _followService = sl<ArtistFollowService>();
 
+  int? _userId;
   Set<int> _followedIds = {};
+  // 늦게 온 이전 조회(이전 계정 포함)가 최신 팔로우 표시를 덮어쓰지 않도록 가드
+  int _followedIdsRequestId = 0;
   // 새로고침하면 FutureBuilder가 waiting으로 돌아가 스켈레톤을 그리고,
   // 그 과정에서 _ArtistContent 엘리먼트가 파괴된다 — 선택한 장르를 그 안에
   // 두면 당겨서 새로고침할 때마다 필터가 "전체"로 초기화된다.
@@ -49,8 +52,19 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFollowedIds());
     AppEvents.artistFollowChanged.addListener(_onArtistFollowChanged);
+  }
+
+  // 이 탭은 자동 로그인보다 먼저 만들어지고 로그인/로그아웃 뒤에도 유지되므로,
+  // 계정이 바뀔 때마다 이전 표시를 지우고 다시 읽는다.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final userId = context.watch<UserProvider>().currentUserId;
+    if (userId == _userId) return;
+    _userId = userId;
+    _followedIds = {};
+    unawaited(_loadFollowedIds());
   }
 
   @override
@@ -69,12 +83,13 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
   Future<void> refreshSection() => refresh();
 
   Future<void> _loadFollowedIds() async {
-    if (!mounted) return;
-    final userId = context.read<UserProvider>().currentUserId;
+    final requestId = ++_followedIdsRequestId;
+    final userId = _userId;
     if (userId == null) return;
     try {
       final ids = await _followService.fetchFollowingIds(userId);
-      if (mounted) setState(() => _followedIds = ids);
+      if (!mounted || requestId != _followedIdsRequestId) return;
+      setState(() => _followedIds = ids);
     } catch (e) {
       debugPrint('[ArtistDiscovery] follow ids load failed: $e');
     }

@@ -10,6 +10,7 @@ import 'package:feple/login/s_login.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/search/artist_genre_style.dart';
+import 'package:feple/screen/main/tab/search/w_artist_card.dart';
 import 'package:feple/screen/main/tab/search/w_artist_discovery.dart';
 import 'package:feple/service/artist_follow_service.dart';
 import 'package:feple/service/artist_service.dart';
@@ -25,6 +26,22 @@ class MockArtistFollowService extends Mock implements ArtistFollowService {}
 class MockArtistSuggestionService extends Mock implements ArtistSuggestionService {}
 class MockUserProvider extends Mock implements UserProvider {}
 
+/// 로그인/로그아웃을 흉내 내려면 실제로 리스너에 알려야 해서 Mock 대신 쓴다.
+class _FakeUserProvider extends ChangeNotifier implements UserProvider {
+  int? _userId;
+
+  @override
+  int? get currentUserId => _userId;
+
+  void switchUser(int? userId) {
+    _userId = userId;
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Artist _artist({int id = 1, String name = '아티스트', String genre = 'KPOP'}) => Artist(
       id: id,
       name: name,
@@ -37,6 +54,7 @@ Future<void> _pump(
   WidgetTester tester, {
   int? userId = 1,
   GlobalKey<ArtistDiscoverySectionState>? key,
+  UserProvider? provider,
 }) async {
   SharedPreferences.setMockInitialValues({});
   await EasyLocalization.ensureInitialized();
@@ -45,8 +63,9 @@ Future<void> _pump(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  final userProvider = MockUserProvider();
-  when(() => userProvider.currentUserId).thenReturn(userId);
+  final mockUserProvider = MockUserProvider();
+  when(() => mockUserProvider.currentUserId).thenReturn(userId);
+  final userProvider = provider ?? mockUserProvider;
 
   await tester.pumpWidget(
     EasyLocalization(
@@ -129,6 +148,51 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('artist_suggestion_banner'.tr()), findsOneWidget);
+    });
+  });
+
+  group('ArtistDiscoverySection 계정 변경', () {
+    bool isFollowed(WidgetTester tester) =>
+        tester.widget<ArtistCard>(find.byType(ArtistCard)).isFollowed;
+
+    setUp(() {
+      when(() => mockArtistService.fetchArtists())
+          .thenAnswer((_) async => [_artist(id: 1, name: '아이유')]);
+    });
+
+    testWidgets('화면이 만들어진 뒤 로그인하면 팔로우 표시가 나오고, 로그아웃하면 사라진다', (tester) async {
+      when(() => mockFollowService.fetchFollowingIds(7)).thenAnswer((_) async => {1});
+      final provider = _FakeUserProvider();
+      addTearDown(provider.dispose);
+
+      await _pump(tester, provider: provider);
+      await tester.pumpAndSettle();
+      expect(isFollowed(tester), isFalse);
+
+      provider.switchUser(7);
+      await tester.pumpAndSettle();
+      expect(isFollowed(tester), isTrue);
+
+      provider.switchUser(null);
+      await tester.pumpAndSettle();
+      expect(isFollowed(tester), isFalse);
+    });
+
+    testWidgets('로그아웃 뒤 늦게 도착한 이전 계정의 팔로우 목록은 버린다', (tester) async {
+      final pending = Completer<Set<int>>();
+      when(() => mockFollowService.fetchFollowingIds(7)).thenAnswer((_) => pending.future);
+      final provider = _FakeUserProvider();
+      addTearDown(provider.dispose);
+
+      await _pump(tester, provider: provider);
+      provider.switchUser(7);
+      await tester.pumpAndSettle();
+      provider.switchUser(null);
+      await tester.pumpAndSettle();
+
+      pending.complete({1});
+      await tester.pumpAndSettle();
+      expect(isFollowed(tester), isFalse);
     });
   });
 

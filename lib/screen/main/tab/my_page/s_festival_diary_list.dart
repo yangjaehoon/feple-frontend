@@ -41,7 +41,8 @@ class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen>
       context,
       SlideRoute(builder: (_) => WriteFestivalDiaryScreen(existing: existing)),
     );
-    if (result == true) unawaited(refreshItems());
+    // 옛 내용의 카드를 남겨 두면 그것을 열어 저장할 때 방금 저장한 내용을 덮어쓴다
+    if (result == true) unawaited(loadItems());
   }
 
   Future<void> _delete(FestivalDiaryModel diary) async {
@@ -55,7 +56,7 @@ class _FestivalDiaryListScreenState extends State<FestivalDiaryListScreen>
     try {
       await _diaryService.delete(diary.id);
       if (!mounted) return;
-      setState(() => items = items.where((d) => d.id != diary.id).toList());
+      updateItems((items) => items.where((d) => d.id != diary.id).toList());
       context.showInfoSnackbar('diary_delete_success'.tr());
     } catch (e) {
       debugPrint('[DiaryList] 삭제 실패: $e');

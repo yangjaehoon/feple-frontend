@@ -119,7 +119,7 @@ class _CertificationListScreenState extends State<CertificationListScreen>
     );
     if (result != true || !mounted) return;
     context.showSuccessSnackbar('cert_submit_success'.tr());
-    unawaited(refreshItems());
+    unawaited(loadItems());
   }
 
   Future<void> _openRatingSheet(CertificationModel cert) async {
@@ -132,14 +132,12 @@ class _CertificationListScreenState extends State<CertificationListScreen>
           _certService.submitRating(cert.id, result.rating, result.review),
     );
     if (result == null || !mounted) return;
-    setState(() {
-      items = [
-        for (final item in items)
-          item.id == cert.id
-              ? item.withRating(result.rating, result.review)
-              : item,
-      ];
-    });
+    updateItems((items) => [
+          for (final item in items)
+            item.id == cert.id
+                ? item.withRating(result.rating, result.review)
+                : item,
+        ]);
     context.showInfoSnackbar('rating_submit_success'.tr());
   }
 

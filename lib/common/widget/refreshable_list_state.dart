@@ -22,6 +22,7 @@ mixin RefreshableListState<T, W extends StatefulWidget> on State<W> {
   final CancelToken _cancelToken = CancelToken();
   int _latestStarted = 0;
   int _latestApplied = 0;
+  int _inFlightCount = 0;
 
   @override
   void dispose() {
@@ -40,11 +41,26 @@ mixin RefreshableListState<T, W extends StatefulWidget> on State<W> {
 
   /// 보던 목록을 유지한 채 다시 불러온다. 실패해도 목록은 그대로 두고 알리기만 한다.
   /// [silent]는 사용자가 요청하지 않은 새로고침용 — 실패를 알리지 않는다.
-  Future<void> refreshItems({bool silent = false}) => _fetchAndApply(
-        onError: (e) {
-          if (!silent) context.showErrorSnackbar(fetchFailureText(e));
-        },
+  ///
+  /// 늘 서버에서 읽는다. 캐시로 바로 끝난 조회가, 먼저 시작해 아직 기다리는 서버
+  /// 응답을 옛 결과로 밀어내지 않게 하기 위해서다.
+  Future<void> refreshItems({bool silent = false}) => withForcedRefresh(
+        () => _fetchAndApply(
+          onError: (e) {
+            if (!silent) context.showErrorSnackbar(fetchFailureText(e));
+          },
+        ),
       );
+
+  /// 삭제·수정 결과를 다시 불러오지 않고 목록에 바로 반영한다.
+  ///
+  /// 진행 중이던 조회는 변경 전 목록을 들고 올 수 있으므로 버리고 새로 시작한다.
+  void updateItems(List<T> Function(List<T> items) update) {
+    setState(() => items = update(items));
+    if (_inFlightCount == 0) return;
+    _latestApplied = ++_latestStarted;
+    unawaited(refreshItems(silent: true));
+  }
 
   /// 겹쳐 호출되면 먼저 온 성공은 반영하고, 더 나중에 시작한 조회가 이미 반영된
   /// 뒤에 도착한 옛 결과만 버린다.
@@ -52,6 +68,7 @@ mixin RefreshableListState<T, W extends StatefulWidget> on State<W> {
     required void Function(Object error) onError,
   }) async {
     final request = ++_latestStarted;
+    _inFlightCount++;
     try {
       final list = await withCancelScope(_cancelToken, fetchItems);
       if (!mounted || request < _latestApplied) return;
@@ -62,16 +79,19 @@ mixin RefreshableListState<T, W extends StatefulWidget> on State<W> {
         loadError = null;
       });
     } catch (e) {
-      // 더 나중에 시작한 조회가 있으면 화면 상태는 그 결과를 보고 정한다
-      if (!mounted || request != _latestStarted) return;
+      if (!mounted || request < _latestApplied) return;
       debugPrint('[$W] 목록 로드 실패: $e');
-      if (isLoadingItems || loadError != null) {
+      // 더 나중에 시작한 조회가 있으면 화면 상태는 그 결과를 보고 정한다
+      final hasNothingToShow = isLoadingItems || loadError != null;
+      if (hasNothingToShow && request == _latestStarted) {
         setState(() {
           isLoadingItems = false;
           loadError = e;
         });
       }
       onError(e);
+    } finally {
+      _inFlightCount--;
     }
   }
 
@@ -83,7 +103,7 @@ mixin RefreshableListState<T, W extends StatefulWidget> on State<W> {
     required Widget Function(List<T> items) listBuilder,
   }) {
     return RefreshIndicator(
-      onRefresh: () => withForcedRefresh(refreshItems),
+      onRefresh: refreshItems,
       color: colors.activate,
       child: _buildContent(displayedItems, skeleton, emptyState, listBuilder),
     );

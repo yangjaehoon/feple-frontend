@@ -196,6 +196,48 @@ void main() {
     });
   });
 
+  group('ArtistDiscoverySection 팔로우 조회 겹침', () {
+    late Completer<Set<int>> first;
+    late Completer<Set<int>> second;
+
+    Future<void> pumpWithTwoRequests(WidgetTester tester) async {
+      first = Completer();
+      second = Completer();
+      final responses = [first, second];
+      when(() => mockArtistService.fetchArtists())
+          .thenAnswer((_) async => [_artist(id: 1, name: '아이유')]);
+      when(() => mockFollowService.fetchFollowingIds(1))
+          .thenAnswer((_) => responses.removeAt(0).future);
+      final key = GlobalKey<ArtistDiscoverySectionState>();
+      await _pump(tester, key: key);
+      unawaited(key.currentState!.refresh());
+      await tester.pumpAndSettle();
+    }
+
+    bool isFollowed(WidgetTester tester) =>
+        tester.widget<ArtistCard>(find.byType(ArtistCard)).isFollowed;
+
+    testWidgets('나중 조회가 실패하면 먼저 보낸 조회 결과를 쓴다', (tester) async {
+      await pumpWithTwoRequests(tester);
+      second.completeError(Exception('timeout'));
+      await tester.pumpAndSettle();
+      first.complete({1});
+      await tester.pumpAndSettle();
+
+      expect(isFollowed(tester), isTrue);
+    });
+
+    testWidgets('나중 조회가 성공했으면 늦게 온 이전 결과는 버린다', (tester) async {
+      await pumpWithTwoRequests(tester);
+      second.complete({1});
+      await tester.pumpAndSettle();
+      first.complete({});
+      await tester.pumpAndSettle();
+
+      expect(isFollowed(tester), isTrue);
+    });
+  });
+
   group('ArtistDiscoverySection 장르 필터', () {
     testWidgets('장르 칩을 선택하면 해당 장르만 표시된다', (tester) async {
       when(() => mockArtistService.fetchArtists()).thenAnswer((_) async => [

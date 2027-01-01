@@ -39,8 +39,10 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
 
   int? _userId;
   Set<int> _followedIds = {};
-  // 늦게 온 이전 조회(이전 계정 포함)가 최신 팔로우 표시를 덮어쓰지 않도록 가드
+  // 늦게 온 이전 조회가 더 최신 결과를 덮어쓰지 않도록 가드. 최신 조회가 실패하면
+  // 먼저 보낸 조회의 결과라도 써야 하므로 마지막으로 반영한 번호와 비교한다.
   int _followedIdsRequestId = 0;
+  int _appliedRequestId = 0;
   // 새로고침하면 FutureBuilder가 waiting으로 돌아가 스켈레톤을 그리고,
   // 그 과정에서 _ArtistContent 엘리먼트가 파괴된다 — 선택한 장르를 그 안에
   // 두면 당겨서 새로고침할 때마다 필터가 "전체"로 초기화된다.
@@ -88,7 +90,8 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
     if (userId == null) return;
     try {
       final ids = await _followService.fetchFollowingIds(userId);
-      if (!mounted || requestId != _followedIdsRequestId) return;
+      if (!mounted || userId != _userId || requestId < _appliedRequestId) return;
+      _appliedRequestId = requestId;
       setState(() => _followedIds = ids);
     } catch (e) {
       debugPrint('[ArtistDiscovery] follow ids load failed: $e');

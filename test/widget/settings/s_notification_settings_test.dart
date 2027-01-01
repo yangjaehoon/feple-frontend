@@ -204,7 +204,7 @@ void main() {
       await _pump(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('load_error'.tr()), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
 
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();

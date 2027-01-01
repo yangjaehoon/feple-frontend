@@ -4,10 +4,12 @@ import 'package:feple/common/theme/theme_util.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/quick_action_handler.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_settings_item.dart';
+import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/my_page/w_edit_profile.dart';
 import 'package:feple/screen/notice/s_notice_list.dart';
@@ -35,6 +37,12 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
   bool _clearingCache = false;
+  bool _loggingOut = false;
+  bool _deletingAccount = false;
+
+  /// 세션을 끝내는 중에는 화면을 잠근다 — 수 초 걸리는 동안 다시 누르거나 계정이
+  /// 필요한 다른 화면으로 들어가지 않게 한다.
+  bool get _isEndingSession => _loggingOut || _deletingAccount;
   bool _showCurrentTimeLine = true;
 
   @override
@@ -69,7 +77,9 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
     final rootNav = Navigator.of(context, rootNavigator: true);
     final userProvider = context.read<UserProvider>();
     // logout()은 각 정리 단계를 내부에서 개별적으로 try/catch하므로 예외를 던지지 않는다.
+    setState(() => _loggingOut = true);
     await userProvider.logout();
+    if (mounted) setState(() => _loggingOut = false);
     // logout() → MainScreen이 각 탭의 중첩 Navigator 스택을 비워 게스트 화면
     // (홈은 RequireLoginGate 유도 화면, 커뮤니티는 읽기 전용 게시판, 마이페이지는
     // 게스트 뷰)을 노출한다. 여기서는 rootNavigator에 남은 extra 라우트
@@ -93,11 +103,18 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
     if (!confirmed || !mounted) return;
     final rootNav = Navigator.of(context, rootNavigator: true);
     final userProvider = context.read<UserProvider>();
+    setState(() => _deletingAccount = true);
     try {
       await userProvider.deleteAccount(reason, detail: detail);
-    } catch (_) {
-      if (mounted) context.showErrorSnackbar('delete_account_error'.tr());
+    } catch (e) {
+      debugPrint('[Settings] 회원탈퇴 실패: $e');
+      if (mounted) {
+        context.showErrorSnackbar(
+            networkAwareErrorKey(e, 'delete_account_error').tr());
+      }
       return;
+    } finally {
+      if (mounted) setState(() => _deletingAccount = false);
     }
     rootNav.popUntil((route) => route.isFirst);
   }
@@ -124,6 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
       await Future.wait([
         DefaultCacheManager().emptyCache(),
         sl<FestivalCacheService>().clearAll(),
+        ApiCacheStore.clearAll(),
       ]);
       if (!mounted) return;
       context.showSuccessSnackbar('clear_cache_done'.tr());
@@ -140,26 +158,38 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
     context.locale; // Subscribe to locale changes so labels re-translate immediately
     final colors = context.appColors;
     final isDark = context.themeType == CustomTheme.dark;
-    return Scaffold(
-      backgroundColor: colors.backgroundMain,
-      body: Column(
-        children: [
-          SecondaryAppBar(title: 'settings'.tr()),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 40),
-              children: [
-                ..._buildAccountSection(colors),
-                ..._buildAppSection(colors, isDark),
-                ..._buildSupportSection(colors),
-                if (kDebugMode) ..._buildDevSection(colors),
-              ],
-            ),
+    return PopScope(
+      canPop: !_isEndingSession,
+      child: Scaffold(
+        backgroundColor: colors.backgroundMain,
+        body: AbsorbPointer(
+          absorbing: _isEndingSession,
+          child: Column(
+            children: [
+              SecondaryAppBar(title: 'settings'.tr()),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 40),
+                  children: [
+                    ..._buildAccountSection(colors),
+                    ..._buildAppSection(colors, isDark),
+                    ..._buildSupportSection(colors),
+                    if (kDebugMode) ..._buildDevSection(colors),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+
+  Widget _buildProgress(Color color) => SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(strokeWidth: 2, color: color),
+      );
 
   List<Widget> _buildAccountSection(AbstractThemeColors colors) {
     return [
@@ -183,6 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
       SettingsItem(
         icon: Icons.logout_rounded,
         label: 'logout'.tr(),
+        trailing: _loggingOut ? _buildProgress(colors.activate) : null,
         onTap: _logout,
       ),
     ];
@@ -217,11 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
         icon: Icons.cleaning_services_rounded,
         label: 'clear_cache'.tr(),
         trailing: _clearingCache
-            ? SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: colors.activate),
-              )
+            ? _buildProgress(colors.activate)
             : null,
         onTap: _clearingCache ? null : _clearCache,
       ),
@@ -258,6 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
       SettingsItem(
         icon: Icons.person_remove_rounded,
         label: 'delete_account'.tr(),
+        trailing: _deletingAccount ? _buildProgress(colors.error) : null,
         onTap: _deleteAccount,
         isDestructive: true,
       ),

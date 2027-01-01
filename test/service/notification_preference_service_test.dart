@@ -55,6 +55,18 @@ void main() {
       expect(prefs.quietHoursEnabled, true);
     });
 
+    test('다른 기기에서 바꾼 값을 놓치지 않도록 매번 서버에서 받는다', () async {
+      for (final enabled in [true, false]) {
+        server.enqueue(
+          body: '{"certEnabled":$enabled}',
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      expect((await service.getPreferences()).certEnabled, true);
+      expect((await service.getPreferences()).certEnabled, false);
+    });
+
     test('필드 누락 시 기본값을 사용한다', () async {
       server.enqueue(
         body: '{}',

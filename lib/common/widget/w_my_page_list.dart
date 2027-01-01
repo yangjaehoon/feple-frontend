@@ -1,12 +1,11 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/widget/refreshable_list_state.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
-import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:flutter/material.dart';
-import 'package:feple/common/util/forced_refresh.dart';
 
 /// 내 게시글·스크랩처럼 '제목 + 서브텍스트 + trailing 숫자' 형태 목록의 기본 스켈레톤.
 Widget postListSkeleton(AbstractThemeColors colors) {
@@ -69,59 +68,15 @@ class MyPageList<T> extends StatefulWidget {
   State<MyPageList<T>> createState() => _MyPageListState<T>();
 }
 
-class _MyPageListState<T> extends State<MyPageList<T>> {
-  List<T> _items = [];
-  bool _isLoading = true;
-  bool _hasError = false;
-  Object? _error;
+class _MyPageListState<T> extends State<MyPageList<T>>
+    with RefreshableListState<T, MyPageList<T>> {
+  @override
+  Future<List<T>> fetchItems() => widget.loader();
 
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _isLoading = true;
-      _hasError = false;
-    });
-    try {
-      final data = await widget.loader();
-      if (mounted) {
-        setState(() {
-          _items = data;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _hasError = true;
-          _error = e;
-        });
-      }
-    }
-  }
-
-  Future<void> _refresh() async {
-    try {
-      final data = await widget.loader();
-      if (mounted) {
-        setState(() {
-          _items = data;
-          _hasError = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _hasError = true;
-          _error = e;
-        });
-      }
-    }
+    loadItems();
   }
 
   @override
@@ -133,36 +88,15 @@ class _MyPageListState<T> extends State<MyPageList<T>> {
         children: [
           SecondaryAppBar(title: widget.title),
           Expanded(
-            child: RefreshIndicator(
-              color: colors.activate,
-              onRefresh: () => withForcedRefresh(_refresh),
-              child: _isLoading
-                  ? widget.skeletonBuilder(colors)
-                  : _hasError
-                  ? _buildScrollable(
-                      ErrorState.network(_error!, onRetry: _load),
-                    )
-                  : _items.isEmpty
-                  ? _buildScrollable(
-                      EmptyState(
-                        icon: widget.emptyIcon,
-                        title: widget.emptyTitle,
-                      ),
-                    )
-                  : ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: _items.length,
-                      separatorBuilder: (_, _) =>
-                          Divider(thickness: 1, color: colors.listDivider),
-                      itemBuilder: (context, index) => AnimatedListItem(
-                        index: index,
-                        child: widget.itemBuilder(
-                          context,
-                          _items[index],
-                          _refresh,
-                        ),
-                      ),
-                    ),
+            child: buildRefreshableBody(
+              colors: colors,
+              displayedItems: items,
+              skeleton: widget.skeletonBuilder(colors),
+              emptyState: EmptyState(
+                icon: widget.emptyIcon,
+                title: widget.emptyTitle,
+              ),
+              listBuilder: (items) => _buildList(items, colors),
             ),
           ),
         ],
@@ -170,13 +104,19 @@ class _MyPageListState<T> extends State<MyPageList<T>> {
     );
   }
 
-  Widget _buildScrollable(Widget child) {
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: SizedBox(
-          height: constraints.maxHeight,
-          child: Center(child: child),
+  Widget _buildList(List<T> items, AbstractThemeColors colors) {
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: items.length,
+      separatorBuilder: (_, _) =>
+          Divider(thickness: 1, color: colors.listDivider),
+      itemBuilder: (context, index) => AnimatedListItem(
+        index: index,
+        child: widget.itemBuilder(
+          context,
+          items[index],
+          // 상세에서 돌아올 때의 갱신은 사용자가 요청한 것이 아니다
+          () => refreshItems(silent: true),
         ),
       ),
     );

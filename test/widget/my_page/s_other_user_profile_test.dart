@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -217,12 +218,44 @@ void main() {
       await _pump(tester);
       await tester.pumpAndSettle();
 
-      expect(find.text('load_error'.tr()), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
 
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
 
       expect(find.text('복구된유저'), findsWidgets);
+    });
+  });
+
+  group('OtherUserProfileScreen 연결 오류·새로고침 실패', () {
+    DioException offline() => DioException(
+          requestOptions: RequestOptions(path: '/users/7'),
+          type: DioExceptionType.connectionError,
+        );
+
+    testWidgets('인터넷이 끊겼으면 연결 오류로 안내한다', (tester) async {
+      stubSuccess();
+      when(() => mockActivityService.fetchStats(7))
+          .thenAnswer((_) async => throw offline());
+
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text('connection_error'.tr()), findsOneWidget);
+    });
+
+    testWidgets('새로고침에 실패해도 보던 프로필을 유지하고 알린다', (tester) async {
+      stubSuccess(user: AppUser(id: 7, nickname: '상대유저', bio: '보던 소개'));
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      when(() => mockUserService.fetchUser(7))
+          .thenAnswer((_) async => throw offline());
+      await tester.fling(find.text('보던 소개'), const Offset(0, 500), 1000);
+      await tester.pumpAndSettle();
+
+      expect(find.text('보던 소개'), findsOneWidget);
+      expect(find.text('connection_error'.tr()), findsOneWidget);
     });
   });
 

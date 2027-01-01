@@ -12,6 +12,7 @@ import 'package:feple/screen/main/tab/my_page/song_request_status_style.dart';
 import 'package:feple/screen/main/tab/my_page/w_status_badge.dart';
 import 'package:feple/service/song_request_service.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/widget/refreshable_list_state.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -24,6 +25,7 @@ class SongRequestListScreen extends StatefulWidget {
 
 class _SongRequestListScreenState extends State<SongRequestListScreen>
     with
+        RefreshableListState<SongRequestModel, SongRequestListScreen>,
         FilteredStatusListState<SongRequestModel, SongRequestStatus,
             SongRequestListScreen> {
   final _service = sl<SongRequestService>();

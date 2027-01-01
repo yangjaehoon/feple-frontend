@@ -3,11 +3,10 @@ import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/model/poster_cert_state.dart';
 import 'package:flutter/material.dart';
 
-/// 리뷰 시트 상단의 "내 별점" CTA 카드 — 인증 상태에 따라 4가지 모습:
-/// 대기중 안내 / 미인증(인증하러 가기) / 제출 중 로딩 / 인증됨(별점 남기기·수정).
+/// 리뷰 시트 상단의 "내 별점" CTA 카드 — 인증 상태에 따라 3가지 모습:
+/// 대기중 안내 / 미인증(인증하러 가기) / 인증됨(별점 남기기·수정).
 class ReviewsMyRatingCta extends StatelessWidget {
   final PosterCertState certState;
-  final bool isSubmittingRating;
   final int? myRating;
   final VoidCallback onCertTap;
   final VoidCallback onRatingTap;
@@ -15,7 +14,6 @@ class ReviewsMyRatingCta extends StatelessWidget {
   const ReviewsMyRatingCta({
     super.key,
     required this.certState,
-    required this.isSubmittingRating,
     required this.myRating,
     required this.onCertTap,
     required this.onRatingTap,
@@ -34,8 +32,7 @@ class ReviewsMyRatingCta extends StatelessWidget {
       child: switch (certState) {
         PosterCertState.pending => _pending(colors),
         PosterCertState.none => _noCert(colors),
-        PosterCertState.certified =>
-          isSubmittingRating ? _loading(colors) : _certified(colors),
+        PosterCertState.certified => _certified(colors),
       },
     );
   }
@@ -84,14 +81,6 @@ class ReviewsMyRatingCta extends StatelessWidget {
             ),
           ),
         ],
-      );
-
-  Widget _loading(AbstractThemeColors colors) => SizedBox(
-        height: 24,
-        child: Center(
-          child: CircularProgressIndicator(
-              color: colors.activate, strokeWidth: 2),
-        ),
       );
 
   Widget _certified(AbstractThemeColors colors) => Row(

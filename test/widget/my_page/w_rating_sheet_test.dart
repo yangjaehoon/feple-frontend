@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/exception/banned_word_exception.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
@@ -7,13 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-typedef RatingResult = ({int rating, String? review});
-
 /// captured[0]에 시트가 반환한 결과를 담아둔다 (테스트에서 꺼내 확인하는 용도).
 Future<void> _openSheet(
   WidgetTester tester, {
   int? initialRating,
   String? initialReview,
+  Future<void> Function(RatingResult)? onSubmit,
   required List<RatingResult?> captured,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -34,14 +36,12 @@ Future<void> _openSheet(
             body: Builder(
               builder: (context) => ElevatedButton(
                 onPressed: () async {
-                  captured[0] = await showModalBottomSheet<RatingResult>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => RatingSheet(
-                      festivalTitle: '펜타포트',
-                      initialRating: initialRating,
-                      initialReview: initialReview,
-                    ),
+                  captured[0] = await showRatingSheet(
+                    context,
+                    festivalTitle: '펜타포트',
+                    initialRating: initialRating,
+                    initialReview: initialReview,
+                    onSubmit: onSubmit ?? (_) async {},
                   );
                 },
                 child: const Text('열기'),
@@ -130,7 +130,84 @@ void main() {
     });
   });
 
+  group('RatingSheet 저장 실패', () {
+    Future<void> submitReview(WidgetTester tester) async {
+      await tester.tap(find.byIcon(Icons.star_outline_rounded).first);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), '쓰던 후기');
+      await tester.tap(find.text('done'.tr()));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('금칙어면 이유를 보여주고 쓰던 후기를 유지한다', (tester) async {
+      final captured = <RatingResult?>[null];
+      await _openSheet(
+        tester,
+        captured: captured,
+        onSubmit: (_) async => throw const BannedWordException('review'),
+      );
+
+      await submitReview(tester);
+
+      expect(find.text('post_banned_word'.tr()), findsOneWidget);
+      expect(find.text('쓰던 후기'), findsOneWidget);
+      expect(captured[0], isNull);
+    });
+
+    testWidgets('그 외 오류도 시트 안에 알리고 다시 저장할 수 있다', (tester) async {
+      final captured = <RatingResult?>[null];
+      var attempts = 0;
+      await _openSheet(
+        tester,
+        captured: captured,
+        onSubmit: (_) async {
+          if (++attempts == 1) throw Exception('서버 오류');
+        },
+      );
+
+      await submitReview(tester);
+      expect(find.text('rating_submit_failed'.tr()), findsOneWidget);
+
+      await tester.tap(find.text('done'.tr()));
+      await tester.pumpAndSettle();
+      expect(captured[0]?.review, '쓰던 후기');
+    });
+  });
+
   group('RatingSheet 닫기', () {
+    testWidgets('아래로 끌어도 쓰던 후기가 사라지지 않는다', (tester) async {
+      await _openSheet(tester, captured: [null]);
+      await tester.enterText(find.byType(TextField), '쓰던 후기');
+
+      await tester.fling(
+          find.text('rating_title'.tr()), const Offset(0, 600), 2000);
+      await tester.pumpAndSettle();
+
+      expect(find.text('쓰던 후기'), findsOneWidget);
+    });
+
+    testWidgets('저장하는 동안에는 닫히지 않는다', (tester) async {
+      final saving = Completer<void>();
+      await _openSheet(
+        tester,
+        captured: [null],
+        onSubmit: (_) => saving.future,
+      );
+      await tester.tap(find.byIcon(Icons.star_outline_rounded).first);
+      await tester.pump();
+      await tester.tap(find.text('done'.tr()));
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.close_rounded));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(RatingSheet), findsOneWidget);
+      expect(find.text('discard_changes'.tr()), findsNothing);
+
+      saving.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RatingSheet), findsNothing);
+    });
+
     testWidgets('변경 사항이 없으면 확인 없이 바로 닫힌다', (tester) async {
       await _openSheet(tester, captured: [null]);
 

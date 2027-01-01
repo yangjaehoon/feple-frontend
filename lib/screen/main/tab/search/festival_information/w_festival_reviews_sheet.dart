@@ -1,6 +1,5 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
-import 'package:feple/common/util/bottom_sheet_helper.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_bottom_sheet_handle.dart';
 import 'package:feple/common/widget/w_error_state.dart';
@@ -66,7 +65,6 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
 
   int? _myRating;
   String? _myReview;
-  bool _isSubmittingRating = false;
 
   @override
   void initState() {
@@ -95,39 +93,22 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
   }
 
   Future<void> _openRatingSheet() async {
-    if (widget.certId == null) return;
-    final result = await showAppBottomSheet<({int rating, String? review})>(
+    final certId = widget.certId;
+    if (certId == null) return;
+    final result = await showRatingSheet(
       context,
-      useRootNavigator: true,
-      isDismissible: false,
-      enableDrag: false,
-      builder: (_) => RatingSheet(
-        festivalTitle: widget.festivalTitle,
-        initialRating: _myRating,
-        initialReview: _myReview,
-      ),
+      festivalTitle: widget.festivalTitle,
+      initialRating: _myRating,
+      initialReview: _myReview,
+      onSubmit: (result) => widget.certService
+          .submitRating(certId, result.rating, result.review),
     );
     if (result == null || !mounted) return;
-    setState(() => _isSubmittingRating = true);
-    try {
-      await widget.certService.submitRating(
-        widget.certId!,
-        result.rating,
-        result.review,
-      );
-      if (!mounted) return;
-      setState(() {
-        _myRating = result.rating;
-        _myReview = result.review;
-        _isSubmittingRating = false;
-      });
-      unawaited(_load(0));
-    } catch (e) {
-      debugPrint('[ReviewsSheet] rating submit error: $e');
-      if (!mounted) return;
-      setState(() => _isSubmittingRating = false);
-      context.showErrorSnackbar('rating_submit_failed'.tr());
-    }
+    setState(() {
+      _myRating = result.rating;
+      _myReview = result.review;
+    });
+    unawaited(_load(0));
   }
 
   Future<void> _load(int page) async {
@@ -299,7 +280,6 @@ class _FestivalReviewsSheetState extends State<FestivalReviewsSheet> {
           if (index == 0) {
             return ReviewsMyRatingCta(
               certState: widget.certState,
-              isSubmittingRating: _isSubmittingRating,
               myRating: _myRating,
               onCertTap: _openCertSheet,
               onRatingTap: _openRatingSheet,

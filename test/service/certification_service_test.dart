@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:feple/common/exception/banned_word_exception.dart';
 import 'package:feple/model/certification_model.dart';
 import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
@@ -70,6 +71,24 @@ void main() {
       expect(certs.first.status, CertStatus.approved);
     });
 
+    test('인증 목록은 최근에 신청한 것부터 돌려준다', () async {
+      const unordered = '[{"id":2,"festivalId":1,"status":"APPROVED"},'
+          '{"id":9,"festivalId":2,"status":"PENDING"},'
+          '{"id":5,"festivalId":3,"status":"APPROVED"}]';
+      for (var i = 0; i < 2; i++) {
+        server.enqueue(
+          body: unordered,
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final mine = await service.getMyCertifications();
+      final others = await service.getPublicCertifications(1);
+
+      expect(mine.map((c) => c.id), [9, 5, 2]);
+      expect(others.map((c) => c.id), [9, 5, 2]);
+    });
+
     // ── getMyCertificationStatus ───────────────────────────────────────────────────────
 
     test('getMyCertificationStatus NONE returns MyCertificationStatus.none', () async {
@@ -115,6 +134,19 @@ void main() {
       server.enqueue(httpCode: 200);
 
       await expectLater(service.submitRating(1, 5, 'good'), completes);
+    });
+
+    test('submitRating은 금칙어 거절을 BannedWordException으로 알린다', () async {
+      server.enqueue(
+        httpCode: 400,
+        body: '{"code":"BAD_WORD","field":"review"}',
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      await expectLater(
+        service.submitRating(1, 5, 'banned'),
+        throwsA(isA<BannedWordException>()),
+      );
     });
 
     // ── getFestivalReviews ─────────────────────────────────────────────────

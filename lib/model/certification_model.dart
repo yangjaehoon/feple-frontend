@@ -59,6 +59,20 @@ class CertificationModel {
         myReview: json.strOrNull('userReview'),
       );
 
+  CertificationModel withRating(int rating, String? review) =>
+      CertificationModel(
+        id: id,
+        festivalId: festivalId,
+        status: status,
+        festivalTitle: festivalTitle,
+        festivalTitleEn: festivalTitleEn,
+        posterUrl: posterUrl,
+        rejectionMessage: rejectionMessage,
+        createdAt: createdAt,
+        myRating: rating,
+        myReview: review,
+      );
+
   String displayFestivalTitle(bool isEnglish) =>
       pickLocalized(isEnglish, festivalTitle, festivalTitleEn);
 

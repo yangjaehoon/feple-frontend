@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:feple/common/exception/banned_word_exception.dart';
 import 'package:feple/model/festival_diary_model.dart';
 import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
@@ -93,6 +94,19 @@ void main() {
       final body = server.takeRequest().body!;
       expect(body, contains('"content":"수정된 내용"'));
       expect(body, contains('"visibility":"PRIVATE"'));
+    });
+
+    test('금칙어 거절을 BannedWordException으로 알린다', () async {
+      server.enqueue(
+        httpCode: 400,
+        body: '{"code":"BAD_WORD","field":"content"}',
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      await expectLater(
+        service.update(1, 'banned', DiaryVisibility.private_),
+        throwsA(isA<BannedWordException>()),
+      );
     });
   });
 

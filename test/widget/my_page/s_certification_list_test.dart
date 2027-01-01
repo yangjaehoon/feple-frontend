@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -7,6 +8,7 @@ import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/certification_model.dart';
 import 'package:feple/screen/main/tab/my_page/s_certification_list.dart';
+import 'package:feple/screen/main/tab/my_page/w_rating_sheet.dart';
 import 'package:feple/service/certification_service.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
@@ -151,6 +153,75 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('cert_rejection_reason'.tr(args: ['사진이 흐립니다'])), findsOneWidget);
+    });
+  });
+
+  group('CertificationListScreen 별점', () {
+    testWidgets('저장한 별점은 필터를 바꿨다 돌아와도 남아 있다', (tester) async {
+      when(() => mockCertService.getMyCertifications())
+          .thenAnswer((_) async => [_cert(id: 1)]);
+      when(() => mockCertService.submitRating(1, 3, null))
+          .thenAnswer((_) async {});
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('rating_submit'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find
+          .descendant(
+            of: find.byType(RatingSheet),
+            matching: find.byIcon(Icons.star_outline_rounded),
+          )
+          .at(2));
+      await tester.pump();
+      await tester.tap(find.text('done'.tr()));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.star_rounded), findsNWidgets(3));
+
+      await tester.tap(find.text('cert_status_pending'.tr()).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('filter_all'.tr()));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.star_rounded), findsNWidgets(3));
+    });
+
+    testWidgets('새로고침하면 다른 곳에서 바꾼 별점을 보여준다', (tester) async {
+      when(() => mockCertService.getMyCertifications())
+          .thenAnswer((_) async => [_cert(id: 1, rating: 2)]);
+      await _pump(tester);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.star_rounded), findsNWidgets(2));
+
+      when(() => mockCertService.getMyCertifications())
+          .thenAnswer((_) async => [_cert(id: 1, rating: 5)]);
+      await tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.star_rounded), findsNWidgets(5));
+    });
+  });
+
+  group('CertificationListScreen 포스터', () {
+    testWidgets('페스티벌을 불러오지 못하면 이유를 알린다', (tester) async {
+      when(() => mockCertService.getMyCertifications())
+          .thenAnswer((_) async => [_cert(id: 1)]);
+      when(() => mockFestivalService.fetchById(10)).thenThrow(DioException(
+        requestOptions: RequestOptions(path: '/festivals/10'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/festivals/10'),
+          statusCode: 404,
+        ),
+      ));
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.photo_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('content_not_found'.tr()), findsOneWidget);
     });
   });
 

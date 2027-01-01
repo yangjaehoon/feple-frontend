@@ -211,6 +211,8 @@ class FestivalPosterState extends State<FestivalPoster>
   Future<void> _showCertificationSheet() async {
     await showAppBottomSheet(
       context,
+      // 끌어내리기는 업로드 중 닫기 방지(PopScope)를 거치지 않는다
+      enableDrag: false,
       builder: (ctx) => CertificationBottomSheet(
         festivalName: _notifier.poster.displayTitle(context.isEnglish),
         festivalId: _notifier.festivalId,

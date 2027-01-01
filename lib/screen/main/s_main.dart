@@ -194,7 +194,8 @@ class MainScreenState extends State<MainScreen>
             if (didPop) return;
             final navigator = _currentTabNavigationKey.currentState;
             if (navigator != null && navigator.canPop()) {
-              navigator.pop();
+              // pop()은 작성 중 확인·업로드 중 닫기 방지(PopScope)를 건너뛴다
+              unawaited(navigator.maybePop());
             } else if (_currentTab != _landingTab) {
               _changeTab(tabs.indexOf(_landingTab));
             } else {

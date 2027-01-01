@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/theme/custom_theme.dart';
@@ -25,12 +27,14 @@ class FakeImagePickerPlatform extends Fake
     implements ImagePickerPlatform {
   XFile? imageToReturn;
   PlatformException? throwOnPick;
+  int pickCount = 0;
 
   @override
   Future<XFile?> getImageFromSource({
     required ImageSource source,
     ImagePickerOptions options = const ImagePickerOptions(),
   }) async {
+    pickCount++;
     if (throwOnPick != null) throw throwOnPick!;
     return imageToReturn;
   }
@@ -277,6 +281,43 @@ void main() {
 
       // 성공 애니메이션 종료 후 pumpAndSettle이 프레임 스케줄 없음으로 조기
       // 종료될 수 있어, pop을 트리거하는 animSuccessDelay를 명시적으로 흘려보낸다
+      await tester.pump(AppDimens.animSuccessDelay);
+      await tester.pumpAndSettle();
+      expect(find.byType(SubmitCertificationSheet), findsNothing);
+    });
+
+    testWidgets('빠르게 두 번 눌러도 사진 선택은 한 번, 올리는 동안에는 닫히지 않는다',
+        (tester) async {
+      when(() => mockFestivalService.fetchAll())
+          .thenAnswer((_) async => [_festival(id: 1, title: '펜타포트')]);
+      fakeImagePicker.imageToReturn =
+          XFile.fromData(Uint8List.fromList([1, 2, 3]), name: 'photo.jpg');
+      final uploading = Completer<void>();
+      when(() => mockCertService.submit(
+            festivalId: 1,
+            imageData: any(named: 'imageData'),
+          )).thenAnswer((_) => uploading.future);
+      await pump(tester);
+      await tester.pump();
+      await tester.tap(find.text('tab_concert'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('펜타포트'));
+      await tester.pumpAndSettle();
+
+      final onPressed =
+          tester.widget<LoadingButton>(find.byType(LoadingButton)).onPressed!;
+      onPressed();
+      onPressed();
+      await tester.pump();
+      await tester.pump();
+      expect(fakeImagePicker.pickCount, 1);
+
+      await tester.tapAt(const Offset(10, 10)); // 시트 바깥
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(SubmitCertificationSheet), findsOneWidget);
+
+      uploading.complete();
+      await tester.pump();
       await tester.pump(AppDimens.animSuccessDelay);
       await tester.pumpAndSettle();
       expect(find.byType(SubmitCertificationSheet), findsNothing);

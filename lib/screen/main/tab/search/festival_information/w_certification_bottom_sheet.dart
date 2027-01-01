@@ -79,28 +79,31 @@ class _CertificationBottomSheetState extends State<CertificationBottomSheet> {
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = mediaQuery.viewInsets.bottom + mediaQuery.padding.bottom;
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppDimens.shapeSheet)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildHeader(colors),
-          const SizedBox(height: AppDimens.space24),
-          _buildPhotoArea(colors),
-          const SizedBox(height: AppDimens.space20),
-          LoadingButton(
-            label: 'cert_submit'.tr(),
-            onPressed: _imageBytes == null ? null : _submit,
-            isLoading: _submitting,
-            backgroundColor: colors.activate,
-            height: 50,
-          ),
-        ],
+    return PopScope(
+      canPop: !_submitting,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(AppDimens.shapeSheet)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeader(colors),
+            const SizedBox(height: AppDimens.space24),
+            _buildPhotoArea(colors),
+            const SizedBox(height: AppDimens.space20),
+            LoadingButton(
+              label: 'cert_submit'.tr(),
+              onPressed: _imageBytes == null ? null : _submit,
+              isLoading: _submitting,
+              backgroundColor: colors.activate,
+              height: 50,
+            ),
+          ],
+        ),
       ),
     );
   }

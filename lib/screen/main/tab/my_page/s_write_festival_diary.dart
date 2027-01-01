@@ -1,19 +1,17 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
-import 'package:feple/common/util/bottom_sheet_helper.dart';
+import 'package:feple/common/exception/banned_word_exception.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/widget/app_input_border.dart';
 import 'package:feple/common/widget/w_app_network_image.dart';
 import 'package:feple/common/widget/w_keyboard_dismiss.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
-import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/festival_diary_model.dart';
 import 'package:feple/model/festival_model.dart';
-import 'package:feple/screen/main/tab/my_page/w_festival_search_sheet.dart';
+import 'package:feple/screen/main/tab/my_page/w_festival_picker_field.dart';
 import 'package:feple/service/festival_diary_service.dart';
-import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -50,10 +48,9 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
   }
 
   FestivalModel? _selectedFestival;
-  List<FestivalModel> _festivals = [];
-  bool _loadingFestivals = false;
   DiaryVisibility _visibility = DiaryVisibility.private_;
   bool _isSubmitting = false;
+  String? _contentError;
 
   @override
   void initState() {
@@ -61,8 +58,6 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
     if (_isEditMode) {
       _contentController.text = widget.existing!.content;
       _visibility = widget.existing!.visibility;
-    } else {
-      _loadFestivals();
     }
   }
 
@@ -70,25 +65,6 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
   void dispose() {
     _contentController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadFestivals() async {
-    setState(() => _loadingFestivals = true);
-    try {
-      final festivals = await sl<FestivalService>().fetchAll();
-      if (mounted) setState(() { _festivals = festivals; _loadingFestivals = false; });
-    } catch (e) {
-      debugPrint('[WriteDiary] 페스티벌 목록 로드 실패: $e');
-      if (mounted) setState(() => _loadingFestivals = false);
-    }
-  }
-
-  Future<void> _showFestivalSearchSheet() async {
-    final result = await showAppBottomSheet<FestivalModel>(
-      context,
-      builder: (_) => FestivalSearchSheet(festivals: _festivals),
-    );
-    if (mounted && result != null) setState(() => _selectedFestival = result);
   }
 
   Future<void> _pickImages() async {
@@ -141,13 +117,37 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
       if (!mounted) return;
       context.showSuccessSnackbar((_isEditMode ? 'diary_edit_success' : 'diary_write_success').tr());
       Navigator.of(context).pop(true);
+    } on BannedWordException {
+      if (mounted) setState(() => _contentError = 'post_banned_word'.tr());
     } catch (e) {
       debugPrint('[WriteDiary] submit error: $e');
       if (!mounted) return;
-      context.showErrorSnackbar(networkAwareErrorKey(e, 'diary_submit_failed').tr());
+      final failedKey = _isEditMode ? 'diary_edit_failed' : 'diary_submit_failed';
+      context.showErrorSnackbar(networkAwareErrorKey(e, failedKey).tr());
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Widget _buildContentField(AbstractThemeColors colors) {
+    return TextField(
+      controller: _contentController,
+      onChanged: (_) {
+        if (_contentError != null) setState(() => _contentError = null);
+      },
+      maxLines: null,
+      minLines: 8,
+      maxLength: 2000,
+      textInputAction: TextInputAction.newline,
+      style: TextStyle(color: colors.textTitle),
+      decoration: InputDecoration(
+        errorText: _contentError,
+        hintText: 'diary_content_hint'.tr(),
+        hintStyle: TextStyle(color: colors.textSecondary),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny)),
+        focusedBorder: appInputBorder(colors.activate, width: 2),
+      ),
+    );
   }
 
   Widget _buildVisibilityToggle(AbstractThemeColors colors) {
@@ -176,26 +176,10 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
         style: TextStyle(fontSize: AppDimens.fontSizeLg, fontWeight: FontWeight.w700, color: colors.textTitle),
       );
     }
-    if (_loadingFestivals) {
-      return const SkeletonBox(height: 50, borderRadius: BorderRadius.all(Radius.circular(AppDimens.cardRadiusTiny)));
-    }
-    return InkWell(
-      onTap: _showFestivalSearchSheet,
-      borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: 'tab_concert'.tr(),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny)),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          suffixIcon: const Icon(Icons.arrow_drop_down),
-        ),
-        isEmpty: _selectedFestival == null,
-        child: Text(
-          _selectedFestival?.displayTitle(context.isEnglish) ?? '',
-          style: const TextStyle(fontSize: AppDimens.fontSizeMd),
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
+    return FestivalPickerField(
+      selected: _selectedFestival,
+      onChanged: (festival) => setState(() => _selectedFestival = festival),
+      enabled: !_isSubmitting,
     );
   }
 
@@ -349,20 +333,7 @@ class _WriteFestivalDiaryScreenState extends State<WriteFestivalDiaryScreen> {
                       children: [
                         _buildFestivalSelector(colors),
                         const SizedBox(height: AppDimens.space12),
-                        TextField(
-                          controller: _contentController,
-                          maxLines: null,
-                          minLines: 8,
-                          maxLength: 2000,
-                          textInputAction: TextInputAction.newline,
-                          style: TextStyle(color: colors.textTitle),
-                          decoration: InputDecoration(
-                            hintText: 'diary_content_hint'.tr(),
-                            hintStyle: TextStyle(color: colors.textSecondary),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny)),
-                            focusedBorder: appInputBorder(colors.activate, width: 2),
-                          ),
-                        ),
+                        _buildContentField(colors),
                         const SizedBox(height: AppDimens.space8),
                         _buildImagePicker(colors),
                         _buildVisibilityToggle(colors),

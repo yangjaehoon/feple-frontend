@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 /// 관리자가 `/admin/app-config`에서 등록한 공지를 앱 상단에 배너로 보여주는 래퍼 위젯.
 ///
-/// [OfflineBanner]와 달리 콘텐츠를 덮지 않고 밀어낸다 — 관리자가 직접 켜고 끄는
+/// 콘텐츠를 덮지 않고 밀어낸다 — 관리자가 직접 켜고 끄는
 /// 지속적인 공지라 콘텐츠 일부를 계속 가리면 안 되기 때문. 닫으면 같은 문구는
 /// 다시 뜨지 않고([Prefs.dismissedNoticeMessage]), 관리자가 문구를 바꾸면 다시 뜬다.
 class NoticeBanner extends StatefulWidget {

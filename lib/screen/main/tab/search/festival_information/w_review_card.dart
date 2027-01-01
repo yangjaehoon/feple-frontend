@@ -1,3 +1,4 @@
+import 'package:feple/common/util/nickname_initial.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/login_gate.dart';
@@ -157,7 +158,7 @@ class _ReviewCardState extends State<ReviewCard> {
 
   Widget _buildAvatar(AbstractThemeColors colors) {
     final nickname = widget.review.nickname;
-    final initial = nickname.isNotEmpty ? nickname[0].toUpperCase() : '?';
+    final initial = nicknameInitial(nickname);
     return CircleAvatar(
       radius: ResponsiveSize(context).w(19),
       backgroundColor: colors.surface,

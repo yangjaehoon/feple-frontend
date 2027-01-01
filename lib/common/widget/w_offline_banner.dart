@@ -4,7 +4,10 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
 
-/// 네트워크 연결이 끊기면 상단에 배너를 표시하는 래퍼 위젯
+/// 네트워크 연결이 끊기면 상단에 배너를 표시하는 래퍼 위젯.
+///
+/// 본문을 덮지 않고 아래로 밀어낸다 — 덮으면 제목 줄의 뒤로가기 버튼이 가려져
+/// 연결될 때까지 화면을 벗어날 수 없다.
 class OfflineBanner extends StatefulWidget {
   final Widget child;
 
@@ -23,7 +26,7 @@ class _OfflineBannerState extends State<OfflineBanner>
   int _syncToken = 0;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   late final AnimationController _animCtrl;
-  late final Animation<Offset> _slideAnim;
+  late final Animation<double> _reveal; // 0 = 숨김, 1 = 모두 보임
 
   @override
   void initState() {
@@ -32,10 +35,7 @@ class _OfflineBannerState extends State<OfflineBanner>
       vsync: this,
       duration: AppDimens.animNormal,
     );
-    _slideAnim = Tween<Offset>(
-      begin: const Offset(0, -1),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic));
+    _reveal = CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic);
 
     _subscription =
         Connectivity().onConnectivityChanged.listen(_onConnectivityChanged);
@@ -84,52 +84,80 @@ class _OfflineBannerState extends State<OfflineBanner>
     super.dispose();
   }
 
+  /// 탭 안의 페스티벌 상세처럼 바깥에 이미 배너가 있으면 그쪽에 맡긴다 — 둘 다
+  /// 그리면 배너가 두 줄로 쌓인다.
+  bool get _isNested =>
+      context.findAncestorStateOfType<_OfflineBannerState>() != null;
+
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        widget.child,
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: SlideTransition(
-            position: _slideAnim,
-            // Scaffold 바깥(화면 위)에 겹쳐 그려 Material 조상이 없다 — 직접 두지 않으면
-            // 글자가 기본 오류 스타일(노란 밑줄·고정폭 글꼴)로 그려진다
-            child: Material(
-              color: AppColors.offlineBannerBg,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + 8,
-                  bottom: 10,
-                  left: 16,
-                  right: 16,
+    if (_isNested) return widget.child;
+    return AnimatedBuilder(
+      animation: _reveal,
+      builder: (context, child) => Column(
+        children: [
+          ClipRect(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              heightFactor: _reveal.value,
+              child: _buildBanner(context),
+            ),
+          ),
+          Expanded(
+            child: MediaQuery(
+              data: _contentMediaQuery(context),
+              child: child!,
+            ),
+          ),
+        ],
+      ),
+      child: widget.child,
+    );
+  }
+
+  /// 배너가 상태 표시줄 자리를 차지한 만큼 본문의 위쪽 여백을 줄인다 — 그대로 두면
+  /// 본문의 SafeArea가 배너 아래에 상태 표시줄 높이만큼 빈칸을 한 번 더 만든다.
+  MediaQueryData _contentMediaQuery(BuildContext context) {
+    final data = MediaQuery.of(context);
+    final remaining = 1 - _reveal.value;
+    return data.copyWith(
+      padding: data.padding.copyWith(top: data.padding.top * remaining),
+      viewPadding:
+          data.viewPadding.copyWith(top: data.viewPadding.top * remaining),
+    );
+  }
+
+  Widget _buildBanner(BuildContext context) {
+    // Scaffold 바깥에 놓여 Material 조상이 없다 — 직접 두지 않으면 글자가 기본 오류
+    // 스타일(노란 밑줄·고정폭 글꼴)로 그려진다
+    return Material(
+      color: AppColors.offlineBannerBg,
+      child: Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 8,
+          bottom: 10,
+          left: 16,
+          right: 16,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.wifi_off_rounded, color: Colors.white70, size: 16),
+            const SizedBox(width: AppDimens.space8),
+            Flexible(
+              child: Text(
+                'offline_banner'.tr(),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: AppDimens.fontSizeSm,
+                  fontWeight: FontWeight.w600,
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.wifi_off_rounded,
-                        color: Colors.white70, size: 16),
-                    const SizedBox(width: AppDimens.space8),
-                    Flexible(
-                      child: Text(
-                        'offline_banner'.tr(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: AppDimens.fontSizeSm,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

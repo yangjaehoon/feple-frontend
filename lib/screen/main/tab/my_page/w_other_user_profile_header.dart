@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_assets.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/util/nickname_initial.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/model/user_model.dart';
@@ -69,7 +70,7 @@ class OtherUserProfileHeader extends StatelessWidget {
               radius: (avatarSize - 12) / 2,
               backgroundColor: colors.activate,
               child: Text(
-                nickname.isNotEmpty ? nickname[0] : '?',
+                nicknameInitial(nickname),
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onPrimary,
                   fontWeight: FontWeight.w700,

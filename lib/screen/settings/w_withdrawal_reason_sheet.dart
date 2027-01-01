@@ -39,7 +39,19 @@ class _WithdrawalReasonSheetContentState extends State<_WithdrawalReasonSheetCon
   void _handleContinue() {
     final selected = _selected;
     if (selected == null) return;
-    Navigator.pop(context, (selected, _detailController.text.trim()));
+    Navigator.pop(
+        context, (selected, _fitToServerLimit(_detailController.text.trim())));
+  }
+
+  /// 입력란은 이모지를 한 글자로 세지만 서버는 두 글자 이상으로 센다 — 이모지를 많이
+  /// 쓰면 제한을 넘어 탈퇴가 거부되므로 서버 기준으로 넘치는 끝부분을 뺀다.
+  String _fitToServerLimit(String text) {
+    final fitted = StringBuffer();
+    for (final character in text.characters) {
+      if (fitted.length + character.length > _maxDetailLength) break;
+      fitted.write(character);
+    }
+    return fitted.toString();
   }
 
   Widget _buildReasonList(AbstractThemeColors colors) {

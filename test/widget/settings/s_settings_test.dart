@@ -353,6 +353,26 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
+    testWidgets('이모지가 많아도 서버 제한을 넘지 않게 보낸다', (tester) async {
+      when(() => mockUserProvider.deleteAccount(any(), detail: any(named: 'detail')))
+          .thenAnswer((_) async {});
+      await _pump(tester, mockUserProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('delete_account'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('withdrawal_reason_rarely_used'.tr()));
+      await tester.enterText(find.byType(TextField), '\u{1F600}' * 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('withdrawal_reason_continue'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('delete_account'.tr()).last);
+      await tester.pumpAndSettle();
+
+      final detail = verify(() => mockUserProvider.deleteAccount(any(),
+          detail: captureAny(named: 'detail'))).captured.single as String;
+      expect(detail, '\u{1F600}' * 150);
+    });
+
     testWidgets('작은 화면에서 키보드가 올라와도 사유 창이 넘치지 않고, 상세 사유는 300자까지만 입력된다',
         (tester) async {
       await _pump(tester, mockUserProvider);

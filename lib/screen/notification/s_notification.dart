@@ -209,20 +209,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
     final colors = context.appColors;
     return Scaffold(
       backgroundColor: colors.backgroundMain,
-      floatingActionButton: _showScrollToTop
-          ? FloatingActionButton.small(
-              heroTag: 'notifScrollTop',
-              onPressed: () => _scrollController.animateTo(
-                0,
-                duration: AppDimens.animNormal,
-                curve: Curves.easeOut,
-              ),
-              backgroundColor: colors.surface,
-              foregroundColor: colors.textTitle,
-              elevation: 6,
-              child: const Icon(Icons.arrow_upward_rounded, size: 20),
-            )
-          : null,
+      floatingActionButton:
+          _showScrollToTop ? _buildScrollToTopButton(colors) : null,
       // AppBar/필터 칩은 각각 hasUnread·filter가 실제로 바뀔 때만 리빌드되도록
       // 별도 ValueNotifier로 구독 — 알림 하나를 읽음 처리할 때마다(다른 안 읽은
       // 알림이 남아있으면 hasUnread는 그대로) 화면 전체가 다시 그려지는 걸 방지
@@ -240,38 +228,55 @@ class _NotificationScreenState extends State<NotificationScreen> {
             child: ListenableBuilder(
               listenable: _notifier,
               builder: (context, _) => RefreshIndicator(
-                onRefresh: () async {
-                  try {
-                    await withForcedRefresh(() => _notifier.refresh(force: true));
-                  } catch (_) {
-                    if (context.mounted) {
-                      context.showErrorSnackbar('refresh_failed'.tr());
-                    }
-                  }
-                },
+                onRefresh: _onRefresh,
                 color: colors.activate,
-                child: _notifier.isLoading
-                    ? _buildSkeleton(colors)
-                    : _notifier.hasError
-                    ? _buildScrollable(
-                        ErrorState.network(
-                          _notifier.error!,
-                          onRetry: _notifier.load,
-                        ),
-                      )
-                    : _notifier.items.isEmpty
-                    ? _buildScrollable(
-                        EmptyState(
-                          icon: Icons.notifications_none_rounded,
-                          title: 'no_notifications'.tr(),
-                        ),
-                      )
-                    : _buildNotificationList(colors),
+                child: _buildContent(colors),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _onRefresh() async {
+    try {
+      await withForcedRefresh(() => _notifier.refresh(force: true));
+    } catch (_) {
+      if (mounted) context.showErrorSnackbar('refresh_failed'.tr());
+    }
+  }
+
+  Widget _buildContent(AbstractThemeColors colors) {
+    if (_notifier.isLoading) return _buildSkeleton(colors);
+    if (_notifier.hasError) {
+      return _buildScrollable(
+        ErrorState.network(_notifier.error!, onRetry: _notifier.load),
+      );
+    }
+    if (_notifier.items.isEmpty) {
+      return _buildScrollable(
+        EmptyState(
+          icon: Icons.notifications_none_rounded,
+          title: 'no_notifications'.tr(),
+        ),
+      );
+    }
+    return _buildNotificationList(colors);
+  }
+
+  Widget _buildScrollToTopButton(AbstractThemeColors colors) {
+    return FloatingActionButton.small(
+      heroTag: 'notifScrollTop',
+      onPressed: () => _scrollController.animateTo(
+        0,
+        duration: AppDimens.animNormal,
+        curve: Curves.easeOut,
+      ),
+      backgroundColor: colors.surface,
+      foregroundColor: colors.textTitle,
+      elevation: 6,
+      child: const Icon(Icons.arrow_upward_rounded, size: 20),
     );
   }
 
@@ -309,22 +314,26 @@ class _NotificationScreenState extends State<NotificationScreen> {
               ),
               onPressed: _notifier.hasUnread ? _onMarkAllRead : null,
             ),
-            PopupMenuButton<String>(
-              tooltip: 'notif_settings'.tr(),
-              icon: Icon(Icons.settings_rounded, color: colors.textTitle),
-              onSelected: _onMenuSelected,
-              itemBuilder: (_) => _buildMenuItems(colors),
-              color: colors.surface,
-              shadowColor: colors.cardShadow.withValues(alpha: 0.18),
-              elevation: 3,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDimens.shapeDialog),
-              ),
-              position: PopupMenuPosition.under,
-            ),
+            _buildMenuButton(colors),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMenuButton(AbstractThemeColors colors) {
+    return PopupMenuButton<String>(
+      tooltip: 'notif_settings'.tr(),
+      icon: Icon(Icons.settings_rounded, color: colors.textTitle),
+      onSelected: _onMenuSelected,
+      itemBuilder: (_) => _buildMenuItems(colors),
+      color: colors.surface,
+      shadowColor: colors.cardShadow.withValues(alpha: 0.18),
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppDimens.shapeDialog),
+      ),
+      position: PopupMenuPosition.under,
     );
   }
 

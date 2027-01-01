@@ -48,52 +48,61 @@ class _NoticeBannerState extends State<NoticeBanner> {
   Widget build(BuildContext context) {
     final message = widget.message;
     final show = message != null && message.isNotEmpty && !_dismissed;
-    if (!show) return widget.child;
-
-    final colors = context.appColors;
+    // 배너가 없을 때도 같은 구조를 유지한다 — 본문의 위치가 바뀌면 배너를 닫는 순간
+    // 앱 화면 전체가 새로 만들어진다
     return Column(
       children: [
-        // OfflineBanner와 동일한 기법: SafeArea로 감싸는 대신 상태 표시줄 높이만큼
-        // padding을 더해 배경색이 상태 표시줄 뒤까지 이어지게 한다 — SafeArea로
-        // 감싸면 색이 상태 표시줄 아래에서 뚝 끊겨 그 위 영역이 배경색과 다르게 보인다.
-        // Scaffold 바깥에 놓여 Material 조상이 없다 — 직접 두지 않으면 글자가 기본 오류
-        // 스타일(노란 밑줄·고정폭 글꼴)로 그려진다
-        Material(
-          color: colors.activate,
-          child: Container(
-            width: double.infinity,
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + 8,
-              bottom: 8,
-              left: 16,
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.campaign_outlined,
-                    color: Colors.white, size: 18),
-                const SizedBox(width: AppDimens.space8),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: AppDimens.fontSizeSm,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: _dismiss,
-                  tooltip: 'close'.tr(),
-                  icon: const Icon(Icons.close_rounded,
-                      color: Colors.white, size: 18),
-                ),
-              ],
-            ),
+        if (show) _buildBanner(message),
+        Expanded(
+          // 배너가 상태 표시줄 자리를 차지하므로 본문에서는 그 여백을 뺀다 — 그대로
+          // 두면 본문의 SafeArea가 배너 아래에 빈칸을 한 번 더 만든다
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: show,
+            child: widget.child,
           ),
         ),
-        Expanded(child: widget.child),
       ],
+    );
+  }
+
+  Widget _buildBanner(String message) {
+    // OfflineBanner와 동일한 기법: SafeArea로 감싸는 대신 상태 표시줄 높이만큼
+    // padding을 더해 배경색이 상태 표시줄 뒤까지 이어지게 한다 — SafeArea로
+    // 감싸면 색이 상태 표시줄 아래에서 뚝 끊겨 그 위 영역이 배경색과 다르게 보인다.
+    // Scaffold 바깥에 놓여 Material 조상이 없다 — 직접 두지 않으면 글자가 기본 오류
+    // 스타일(노란 밑줄·고정폭 글꼴)로 그려진다
+    return Material(
+      color: context.appColors.activate,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + 8,
+          bottom: 8,
+          left: 16,
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.campaign_outlined, color: Colors.white, size: 18),
+            const SizedBox(width: AppDimens.space8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: AppDimens.fontSizeSm,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: _dismiss,
+              tooltip: 'close'.tr(),
+              icon: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

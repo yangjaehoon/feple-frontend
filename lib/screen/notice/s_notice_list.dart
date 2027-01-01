@@ -1,9 +1,12 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/app_route.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
 import 'package:feple/common/widget/w_error_state.dart';
+import 'package:feple/common/widget/w_refreshable_center.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
@@ -11,7 +14,6 @@ import 'package:feple/model/notice_model.dart';
 import 'package:feple/screen/notice/s_notice_detail.dart';
 import 'package:feple/service/notice_service.dart';
 import 'package:flutter/material.dart';
-import 'package:feple/common/util/forced_refresh.dart';
 
 class NoticeListScreen extends StatefulWidget {
   const NoticeListScreen({super.key});
@@ -29,6 +31,9 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
   int _page = 0;
   bool _hasNext = false;
   bool _loadingMore = false;
+
+  /// 첫 페이지를 새로 받을 때마다 오른다 — 그 전에 시작한 추가 로드를 가려내는 데 쓴다.
+  int _generation = 0;
 
   @override
   void initState() {
@@ -54,6 +59,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
   // 이미 목록이 있는 상태(새로고침 실패)에서는 화면을 에러로 덮지 않고
   // 기존 목록을 유지한 채 스낵바로만 알린다 — 첫 로드 실패만 전체 화면 에러로 취급.
   Future<void> _load() async {
+    if (_error != null) setState(() => _error = null);
     try {
       final page = await _service.getNotices(page: 0);
       if (!mounted) return;
@@ -62,6 +68,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
         _hasNext = page.hasNext;
         _page = 0;
         _error = null;
+        _generation++;
       });
     } catch (e) {
       debugPrint('[NoticeList] 조회 실패: $e');
@@ -69,17 +76,19 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
       if (_list == null) {
         setState(() => _error = e);
       } else {
-        context.showErrorSnackbar('refresh_failed'.tr());
+        context.showErrorSnackbar(fetchFailureText(e));
       }
     }
   }
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_hasNext) return;
+    final generation = _generation;
     setState(() => _loadingMore = true);
     try {
       final page = await _service.getNotices(page: _page + 1);
-      if (!mounted) return;
+      // 그사이 새로고침됐다면 옛 목록에 이어질 페이지라 붙이면 중간이 빠진다
+      if (!mounted || generation != _generation) return;
       setState(() {
         _list = [...(_list ?? []), ...page.notices];
         _hasNext = page.hasNext;
@@ -102,7 +111,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
       await Navigator.push(context, SlideRoute(builder: (_) => NoticeDetailScreen(notice: notice)));
     } catch (e) {
       debugPrint('[NoticeList] 상세 조회 실패: $e');
-      if (mounted) context.showErrorSnackbar('load_error'.tr());
+      if (mounted) context.showErrorSnackbar(fetchFailureText(e));
     } finally {
       if (mounted) setState(() => _navigating = false);
     }
@@ -123,32 +132,45 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
   }
 
   Widget _buildBody(AbstractThemeColors colors) {
-    if (_list == null) {
-      return _error != null
-          ? ErrorState.network(_error!, onRetry: _load)
-          : _buildSkeleton(colors);
-    }
-    if (_list!.isEmpty) {
-      return EmptyState(icon: Icons.campaign_outlined, title: 'no_notices'.tr());
-    }
     return RefreshIndicator(
       color: colors.activate,
       onRefresh: () => withForcedRefresh(_load),
-      child: ListView.separated(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _list!.length + (_loadingMore ? 1 : 0),
-        separatorBuilder: (_, _) => Divider(height: 1, color: colors.listDivider),
-        itemBuilder: (_, i) {
-          if (i == _list!.length) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(child: CircularProgressIndicator(color: colors.activate)),
-            );
-          }
-          return AnimatedListItem(index: i, child: _buildItem(_list![i], colors));
-        },
-      ),
+      child: _buildContent(colors),
+    );
+  }
+
+  Widget _buildContent(AbstractThemeColors colors) {
+    final error = _error;
+    if (error != null) {
+      return RefreshableCenter(
+        child: ErrorState.network(error, onRetry: _load),
+      );
+    }
+    final list = _list;
+    if (list == null) return _buildSkeleton(colors);
+    if (list.isEmpty) {
+      return RefreshableCenter(
+        child: EmptyState(icon: Icons.campaign_outlined, title: 'no_notices'.tr()),
+      );
+    }
+    return _buildList(list, colors);
+  }
+
+  Widget _buildList(List<NoticeModel> list, AbstractThemeColors colors) {
+    return ListView.separated(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: list.length + (_loadingMore ? 1 : 0),
+      separatorBuilder: (_, _) => Divider(height: 1, color: colors.listDivider),
+      itemBuilder: (_, i) {
+        if (i == list.length) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator(color: colors.activate)),
+          );
+        }
+        return AnimatedListItem(index: i, child: _buildItem(list[i], colors));
+      },
     );
   }
 

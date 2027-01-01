@@ -21,7 +21,7 @@ class NotificationSettingsScreen extends StatefulWidget {
 
 class _NotificationSettingsScreenState extends State<NotificationSettingsScreen> {
   NotificationPreferenceModel? _prefs;
-  bool _hasError = false;
+  Object? _error;
   bool _saving = false;
   bool _osNotificationsOff = false;
 
@@ -56,7 +56,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   }
 
   Future<void> _loadPrefs() async {
-    setState(() => _hasError = false);
+    setState(() => _error = null);
     try {
       final prefs = await sl<NotificationPreferenceService>().getPreferences();
       if (mounted) setState(() => _prefs = prefs);
@@ -65,7 +65,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       // 스냅샷을 PUT하는 _togglePref가 서버의 다른 항목 값을 덮어쓸 수 있음
       // → 기본값 대체 대신 재시도를 요구
       debugPrint('[NotificationSettings] prefs load failed: $e');
-      if (mounted) setState(() => _hasError = true);
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -98,8 +98,8 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
         children: [
           SecondaryAppBar(title: 'notif_settings'.tr()),
           Expanded(
-            child: _hasError
-                ? Center(child: ErrorState(message: 'load_error'.tr(), onRetry: _loadPrefs))
+            child: _error != null
+                ? ErrorState.network(_error!, onRetry: _loadPrefs)
                 : _buildList(),
           ),
         ],

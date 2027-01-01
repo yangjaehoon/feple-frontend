@@ -1,5 +1,6 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/util/bottom_sheet_helper.dart';
+import 'package:feple/common/widget/w_bottom_sheet_handle.dart';
 import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:feple/model/withdrawal_reason.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
@@ -23,6 +24,9 @@ class _WithdrawalReasonSheetContent extends StatefulWidget {
 }
 
 class _WithdrawalReasonSheetContentState extends State<_WithdrawalReasonSheetContent> {
+  // 서버(DeleteAccountRequest)의 상세 사유 길이 제한
+  static const _maxDetailLength = 300;
+
   WithdrawalReason? _selected;
   final _detailController = TextEditingController();
 
@@ -35,7 +39,19 @@ class _WithdrawalReasonSheetContentState extends State<_WithdrawalReasonSheetCon
   void _handleContinue() {
     final selected = _selected;
     if (selected == null) return;
-    Navigator.pop(context, (selected, _detailController.text.trim()));
+    Navigator.pop(
+        context, (selected, _fitToServerLimit(_detailController.text.trim())));
+  }
+
+  /// 입력란은 이모지를 한 글자로 세지만 서버는 두 글자 이상으로 센다 — 이모지를 많이
+  /// 쓰면 제한을 넘어 탈퇴가 거부되므로 서버 기준으로 넘치는 끝부분을 뺀다.
+  String _fitToServerLimit(String text) {
+    final fitted = StringBuffer();
+    for (final character in text.characters) {
+      if (fitted.length + character.length > _maxDetailLength) break;
+      fitted.write(character);
+    }
+    return fitted.toString();
   }
 
   Widget _buildReasonList(AbstractThemeColors colors) {
@@ -104,45 +120,48 @@ class _WithdrawalReasonSheetContentState extends State<_WithdrawalReasonSheetCon
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
           bottom: MediaQuery.viewInsetsOf(context).bottom +
-              MediaQuery.viewPaddingOf(context).bottom +
-              20,
+              MediaQuery.viewPaddingOf(context).bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'withdrawal_reason_title'.tr(),
-              style: TextStyle(
-                fontSize: AppDimens.fontSizeXl,
-                fontWeight: FontWeight.w700,
-                color: colors.textTitle,
-              ),
-            ),
-            const SizedBox(height: AppDimens.space12),
-            _buildReasonList(colors),
-            const SizedBox(height: AppDimens.space8),
-            Semantics(
-              label: 'withdrawal_reason_detail_hint'.tr(),
-              child: TextField(
-                controller: _detailController,
-                decoration: InputDecoration(
-                  hintText: 'withdrawal_reason_detail_hint'.tr(),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        // 작은 화면에서는 키보드가 올라오면 남는 높이에 다 들어가지 않는다
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, AppDimens.space12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const BottomSheetHandle(),
+              const SizedBox(height: AppDimens.space16),
+              Text(
+                'withdrawal_reason_title'.tr(),
+                style: TextStyle(
+                  fontSize: AppDimens.fontSizeXl,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textTitle,
                 ),
-                maxLines: 2,
               ),
-            ),
-            const SizedBox(height: AppDimens.space16),
-            _buildActions(colors),
-          ],
+              const SizedBox(height: AppDimens.space12),
+              _buildReasonList(colors),
+              const SizedBox(height: AppDimens.space8),
+              Semantics(
+                label: 'withdrawal_reason_detail_hint'.tr(),
+                child: TextField(
+                  controller: _detailController,
+                  decoration: InputDecoration(
+                    hintText: 'withdrawal_reason_detail_hint'.tr(),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  maxLines: 2,
+                  maxLength: _maxDetailLength,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space16),
+              _buildActions(colors),
+            ],
+          ),
         ),
       ),
     );

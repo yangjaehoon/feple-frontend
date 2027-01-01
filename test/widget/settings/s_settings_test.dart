@@ -281,6 +281,27 @@ void main() {
 
       verify(() => mockUserProvider.logout()).called(1);
     });
+
+    testWidgets('로그아웃하는 동안 진행 표시가 보이고 다시 누를 수 없다', (tester) async {
+      final done = Completer<void>();
+      when(() => mockUserProvider.logout()).thenAnswer((_) => done.future);
+      await _pump(tester, mockUserProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('logout'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('logout'.tr()).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.text('logout'.tr()), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('logout_confirm'.tr()), findsNothing);
+
+      done.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
   });
 
   group('SettingsScreen 회원탈퇴', () {
@@ -294,6 +315,12 @@ void main() {
       await tester.tap(find.text('withdrawal_reason_continue'.tr()));
       await tester.pumpAndSettle();
     }
+
+    // 뒤에 있는 설정 화면의 언어 선택란도 TextField라 사유 창 안에서만 찾는다
+    final detailField = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(TextField),
+    );
 
     testWidgets('회원탈퇴 확인하면 UserProvider.deleteAccount()가 호출된다', (tester) async {
       when(() => mockUserProvider.deleteAccount(any(), detail: any(named: 'detail')))
@@ -309,6 +336,66 @@ void main() {
             WithdrawalReason.rarelyUsed,
             detail: any(named: 'detail'),
           )).called(1);
+    });
+
+    testWidgets('탈퇴하는 동안 진행 표시가 보이고 다시 누를 수 없다', (tester) async {
+      final done = Completer<void>();
+      when(() => mockUserProvider.deleteAccount(any(), detail: any(named: 'detail')))
+          .thenAnswer((_) => done.future);
+      await _pump(tester, mockUserProvider);
+      await tester.pumpAndSettle();
+      await goThroughReasonSheet(tester);
+      await tester.tap(find.text('delete_account'.tr()).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(find.text('delete_account'.tr()), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('withdrawal_reason_title'.tr()), findsNothing);
+
+      done.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('이모지가 많아도 서버 제한을 넘지 않게 보낸다', (tester) async {
+      when(() => mockUserProvider.deleteAccount(any(), detail: any(named: 'detail')))
+          .thenAnswer((_) async {});
+      await _pump(tester, mockUserProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('delete_account'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('withdrawal_reason_rarely_used'.tr()));
+      await tester.enterText(detailField, '\u{1F600}' * 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('withdrawal_reason_continue'.tr()));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('delete_account'.tr()).last);
+      await tester.pumpAndSettle();
+
+      final detail = verify(() => mockUserProvider.deleteAccount(any(),
+          detail: captureAny(named: 'detail'))).captured.single as String;
+      expect(detail, '\u{1F600}' * 150);
+    });
+
+    testWidgets('작은 화면에서 키보드가 올라와도 사유 창이 넘치지 않고, 상세 사유는 300자까지만 입력된다',
+        (tester) async {
+      await _pump(tester, mockUserProvider);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('delete_account'.tr()));
+      await tester.pumpAndSettle();
+
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.enterText(detailField, '가' * 301);
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(detailField);
+      expect(field.controller!.text.length, 300);
     });
 
     testWidgets('회원탈퇴 실패 시 에러 스낵바를 보여준다', (tester) async {

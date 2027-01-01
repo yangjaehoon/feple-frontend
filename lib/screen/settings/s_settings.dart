@@ -3,11 +3,14 @@ import 'package:feple/common/language/language.dart';
 import 'package:feple/common/theme/theme_util.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/util/app_route.dart';
+import 'package:feple/common/util/blocking_progress.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/quick_action_handler.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_settings_item.dart';
+import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/my_page/w_edit_profile.dart';
 import 'package:feple/screen/notice/s_notice_list.dart';
@@ -69,7 +72,7 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
     final rootNav = Navigator.of(context, rootNavigator: true);
     final userProvider = context.read<UserProvider>();
     // logout()은 각 정리 단계를 내부에서 개별적으로 try/catch하므로 예외를 던지지 않는다.
-    await userProvider.logout();
+    await withBlockingProgress(context, userProvider.logout);
     // logout() → MainScreen이 각 탭의 중첩 Navigator 스택을 비워 게스트 화면
     // (홈은 RequireLoginGate 유도 화면, 커뮤니티는 읽기 전용 게시판, 마이페이지는
     // 게스트 뷰)을 노출한다. 여기서는 rootNavigator에 남은 extra 라우트
@@ -94,9 +97,16 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
     final rootNav = Navigator.of(context, rootNavigator: true);
     final userProvider = context.read<UserProvider>();
     try {
-      await userProvider.deleteAccount(reason, detail: detail);
-    } catch (_) {
-      if (mounted) context.showErrorSnackbar('delete_account_error'.tr());
+      await withBlockingProgress(
+        context,
+        () => userProvider.deleteAccount(reason, detail: detail),
+      );
+    } catch (e) {
+      debugPrint('[Settings] 회원탈퇴 실패: $e');
+      if (mounted) {
+        context.showErrorSnackbar(
+            networkAwareErrorKey(e, 'delete_account_error').tr());
+      }
       return;
     }
     rootNav.popUntil((route) => route.isFirst);
@@ -124,6 +134,7 @@ class _SettingsScreenState extends State<SettingsScreen> with NavigationGuard {
       await Future.wait([
         DefaultCacheManager().emptyCache(),
         sl<FestivalCacheService>().clearAll(),
+        ApiCacheStore.clearAll(),
       ]);
       if (!mounted) return;
       context.showSuccessSnackbar('clear_cache_done'.tr());

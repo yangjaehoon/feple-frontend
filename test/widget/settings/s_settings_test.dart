@@ -316,6 +316,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // 뒤에 있는 설정 화면의 언어 선택란도 TextField라 사유 창 안에서만 찾는다
+    final detailField = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.byType(TextField),
+    );
+
     testWidgets('회원탈퇴 확인하면 UserProvider.deleteAccount()가 호출된다', (tester) async {
       when(() => mockUserProvider.deleteAccount(any(), detail: any(named: 'detail')))
           .thenAnswer((_) async {});
@@ -361,7 +367,7 @@ void main() {
       await tester.tap(find.text('delete_account'.tr()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('withdrawal_reason_rarely_used'.tr()));
-      await tester.enterText(find.byType(TextField), '\u{1F600}' * 200);
+      await tester.enterText(detailField, '\u{1F600}' * 200);
       await tester.pumpAndSettle();
       await tester.tap(find.text('withdrawal_reason_continue'.tr()));
       await tester.pumpAndSettle();
@@ -386,9 +392,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      await tester.enterText(find.byType(TextField), '가' * 301);
+      await tester.enterText(detailField, '가' * 301);
       await tester.pumpAndSettle();
-      final field = tester.widget<TextField>(find.byType(TextField));
+      final field = tester.widget<TextField>(detailField);
       expect(field.controller!.text.length, 300);
     });
 

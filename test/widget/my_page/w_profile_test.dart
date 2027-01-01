@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -106,7 +107,7 @@ void main() {
   group('ProfileWidget 로딩', () {
     testWidgets('조회 중에는 스켈레톤을 보여준다', (tester) async {
       final completer = Completer<AppUser>();
-      when(() => mockUserService.fetchUser(1)).thenAnswer((_) => completer.future);
+      when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) => completer.future);
 
       await pump(tester);
 
@@ -119,7 +120,7 @@ void main() {
 
   group('ProfileWidget 렌더링', () {
     testWidgets('조회에 성공하면 닉네임과 레벨 뱃지를 보여준다', (tester) async {
-      when(() => mockUserService.fetchUser(1))
+      when(() => mockUserService.fetchMyProfile(1))
           .thenAnswer((_) async => _user(nickname: '페플러', level: 'GOLD'));
 
       await pump(tester);
@@ -131,7 +132,7 @@ void main() {
     });
 
     testWidgets('bio가 있으면 보여준다', (tester) async {
-      when(() => mockUserService.fetchUser(1))
+      when(() => mockUserService.fetchMyProfile(1))
           .thenAnswer((_) async => _user(bio: '안녕하세요 반갑습니다'));
 
       await pump(tester);
@@ -141,7 +142,7 @@ void main() {
     });
 
     testWidgets('bio가 없으면 표시하지 않는다', (tester) async {
-      when(() => mockUserService.fetchUser(1)).thenAnswer((_) async => _user());
+      when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) async => _user());
 
       await pump(tester);
       await tester.pump();
@@ -152,7 +153,7 @@ void main() {
 
   group('ProfileWidget 에러', () {
     testWidgets('캐시된 사용자가 없는 상태에서 조회 실패하면 에러 상태를 보여준다', (tester) async {
-      when(() => mockUserService.fetchUser(1)).thenThrow(Exception('네트워크 오류'));
+      when(() => mockUserService.fetchMyProfile(1)).thenThrow(Exception('네트워크 오류'));
 
       await pump(tester);
       await tester.pump();
@@ -162,7 +163,7 @@ void main() {
 
     testWidgets('에러 상태에서 재시도하면 다시 불러온다', (tester) async {
       var callCount = 0;
-      when(() => mockUserService.fetchUser(1)).thenAnswer((_) async {
+      when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) async {
         callCount++;
         if (callCount == 1) throw Exception('네트워크 오류');
         return _user(nickname: '복구됨');
@@ -180,7 +181,7 @@ void main() {
 
     testWidgets('이미 캐시된 사용자가 있는 상태에서 새로고침 실패하면 화면 대신 스낵바만 보여준다', (tester) async {
       final callCount = <int>[0];
-      when(() => mockUserService.fetchUser(1)).thenAnswer((_) async {
+      when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) async {
         callCount[0]++;
         if (callCount[0] == 1) return _user(nickname: '기존 유저');
         throw Exception('새로고침 실패');
@@ -200,9 +201,43 @@ void main() {
     });
   });
 
+  group('ProfileWidget 새로고침 안내', () {
+    Future<void> refreshFailingWith(WidgetTester tester, Object error) async {
+      when(() => mockUserService.fetchMyProfile(1))
+          .thenAnswer((_) async => _user(nickname: '기존 유저'));
+      await pump(tester);
+      await tester.pump();
+
+      when(() => mockUserService.fetchMyProfile(1)).thenThrow(error);
+      await tester
+          .state<ProfileWidgetState>(find.byType(ProfileWidget))
+          .refreshSection();
+      await tester.pump();
+    }
+
+    testWidgets('서버 오류면 스낵바로 알린다', (tester) async {
+      await refreshFailingWith(tester, Exception('서버 오류'));
+
+      expect(find.text('refresh_failed'.tr()), findsOneWidget);
+    });
+
+    testWidgets('연결이 끊긴 상태면 알리지 않고 기존 프로필을 유지한다', (tester) async {
+      await refreshFailingWith(
+        tester,
+        DioException.connectionError(
+          requestOptions: RequestOptions(path: '/users/1'),
+          reason: 'offline',
+        ),
+      );
+
+      expect(find.text('refresh_failed'.tr()), findsNothing);
+      expect(find.text('기존 유저'), findsOneWidget);
+    });
+  });
+
   group('ProfileWidget 프로필 편집', () {
     testWidgets('편집 버튼을 탭하면 편집 화면으로 이동을 시도한다', (tester) async {
-      when(() => mockUserService.fetchUser(1)).thenAnswer((_) async => _user());
+      when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) async => _user());
 
       await pump(tester);
       await tester.pump();

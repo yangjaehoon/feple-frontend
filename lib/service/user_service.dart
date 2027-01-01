@@ -17,6 +17,17 @@ class UserService {
     return AppUser.fromJson(extractJsonMap(response.data));
   }
 
+  /// 로그인한 사용자 자신의 프로필. 이 결과는 화면의 최신 프로필을 덮어쓰므로 캐시를
+  /// 쓰지 않는다 — 며칠 지난 캐시가 방금 받은 프로필을 되돌려 놓는다. 서버에 닿지
+  /// 못하면 예외를 던지고, 호출부는 이미 가진 프로필을 유지한다.
+  Future<AppUser> fetchMyProfile(int userId) async {
+    final response = await DioClient.dio.get(
+      '/users/$userId',
+      options: Options(extra: const {skipCacheExtraKey: true}),
+    );
+    return AppUser.fromJson(extractJsonMap(response.data));
+  }
+
   /// 토큰의 주인을 서버에 확인한다. 캐시로 먼저 답하면 옛 프로필이 되살아나고 죽은
   /// 토큰도 걸러지지 않으므로 항상 서버에 묻는다. 오프라인일 때의 캐시 폴백은 남긴다 —
   /// 기기에 저장된 유저 정보가 없을 때 세션을 복구할 유일한 수단이다.
@@ -48,7 +59,8 @@ class UserService {
     return response.toModelList(FestivalModel.fromJson);
   }
 
-  Future<void> updateProfileImage(int userId, XFile image) async {
+  /// 새 사진의 주소를 돌려준다 — 서버가 옛 사진 파일을 지우므로 바로 바꿔 보여줘야 한다.
+  Future<String?> updateProfileImage(int userId, XFile image) async {
     // 원본(최대 12MP)을 그대로 멀티파트로 올리면 현장 저신호에서 자주 실패 →
     // JPEG로 압축 후 전송. 경로 기반 압축이라 원본을 힙에 통째로 올리지 않음
     final compressed = await ImageUploadHelper.compressFileToJpeg(image.path);
@@ -59,7 +71,9 @@ class UserService {
         contentType: DioMediaType('image', 'jpeg'),
       ),
     });
-    await DioClient.dio.post('/users/$userId/profile-image', data: formData);
+    final response =
+        await DioClient.dio.post('/users/$userId/profile-image', data: formData);
+    return AppUser.fromJson(extractJsonMap(response.data)).profileImageUrl;
   }
 
   Future<void> updateNickname(int userId, String nickname) =>

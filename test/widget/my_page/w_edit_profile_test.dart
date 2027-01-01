@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -71,7 +74,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final provider = UserProvider(mockUserService);
-    when(() => mockUserService.fetchUser(user.id)).thenAnswer((_) async => user);
+    when(() => mockUserService.fetchMyProfile(user.id)).thenAnswer((_) async => user);
     await provider.fetchUser(user.id);
 
     await tester.pumpWidget(
@@ -155,7 +158,7 @@ void main() {
     testWidgets('bio만 변경하고 저장하면 updateBio가 호출되고 화면이 닫힌다', (tester) async {
       when(() => mockUserService.updateBio(1, '새로운 소개'))
           .thenAnswer((_) async {});
-      when(() => mockUserService.fetchUser(1))
+      when(() => mockUserService.fetchMyProfile(1))
           .thenAnswer((_) async => _user(bio: '새로운 소개'));
 
       await pump(tester, user: _user(bio: '기존 소개'));
@@ -176,7 +179,7 @@ void main() {
       when(() => mockUserService.checkNicknameAvailability('새닉네임', excludeUserId: 1))
           .thenAnswer((_) async => const NicknameCheckResult(available: true, code: 'OK'));
       when(() => mockUserService.updateNickname(1, '새닉네임')).thenAnswer((_) async {});
-      when(() => mockUserService.fetchUser(1))
+      when(() => mockUserService.fetchMyProfile(1))
           .thenAnswer((_) async => _user(nickname: '새닉네임'));
 
       await pump(tester, user: _user(nickname: '기존닉네임'));
@@ -215,7 +218,7 @@ void main() {
     testWidgets('그 외 오류면 에러 스낵바를 보여주고 화면은 유지된다', (tester) async {
       when(() => mockUserService.updateBio(1, '새로운 소개'))
           .thenThrow(Exception('네트워크 오류'));
-      when(() => mockUserService.fetchUser(1))
+      when(() => mockUserService.fetchMyProfile(1))
           .thenAnswer((_) async => _user(bio: '기존 소개'));
 
       await pump(tester, user: _user(bio: '기존 소개'));
@@ -228,6 +231,97 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('save_failed'.tr()), findsOneWidget);
+      expect(find.byType(EditProfileWidget), findsOneWidget);
+    });
+  });
+
+  group('EditProfileWidget 여러 항목 저장', () {
+    Future<void> changeNicknameAndBio(WidgetTester tester) async {
+      when(() => mockUserService.checkNicknameAvailability('새닉네임', excludeUserId: 1))
+          .thenAnswer((_) async => const NicknameCheckResult(available: true, code: 'OK'));
+      await tester.enterText(find.byType(TextField).first, '새닉네임');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(LoadingButton, 'check_duplication'.tr()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, '기존 소개'), '새 소개');
+    }
+
+    Future<void> tapSave(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(LoadingButton, 'save'.tr()));
+      await tester.pumpAndSettle();
+    }
+
+    // 서버가 유저 정보 전체를 다시 쓰므로 동시에 보내면 서로 덮어쓴다.
+    testWidgets('앞 항목의 저장이 끝난 뒤에 다음 항목을 보낸다', (tester) async {
+      final bioSaved = Completer<void>();
+      when(() => mockUserService.updateBio(1, '새 소개'))
+          .thenAnswer((_) => bioSaved.future);
+      when(() => mockUserService.updateNickname(1, '새닉네임')).thenAnswer((_) async {});
+      await pump(tester, user: _user(bio: '기존 소개'));
+      await changeNicknameAndBio(tester);
+
+      await tester.tap(find.widgetWithText(LoadingButton, 'save'.tr()));
+      await tester.pump();
+      verify(() => mockUserService.updateBio(1, '새 소개')).called(1);
+      verifyNever(() => mockUserService.updateNickname(any(), any()));
+
+      bioSaved.complete();
+      await tester.pumpAndSettle();
+      verify(() => mockUserService.updateNickname(1, '새닉네임')).called(1);
+    });
+
+    testWidgets('저장한 값을 재조회 없이 바로 반영하고 성공으로 안내한다', (tester) async {
+      when(() => mockUserService.updateBio(1, '새 소개')).thenAnswer((_) async {});
+      when(() => mockUserService.updateNickname(1, '새닉네임')).thenAnswer((_) async {});
+      final provider = await pump(tester, user: _user(bio: '기존 소개'));
+      await changeNicknameAndBio(tester);
+      when(() => mockUserService.fetchMyProfile(1)).thenThrow(Exception('조회 실패'));
+
+      await tapSave(tester);
+
+      expect(find.text('profile_updated'.tr()), findsOneWidget);
+      expect(find.byType(EditProfileWidget), findsNothing);
+      expect(provider.user?.nickname, '새닉네임');
+      expect(provider.user?.bio, '새 소개');
+    });
+
+    testWidgets('일부만 저장된 뒤 다시 저장하면 남은 항목만 보낸다', (tester) async {
+      when(() => mockUserService.updateBio(1, '새 소개')).thenAnswer((_) async {});
+      when(() => mockUserService.updateNickname(1, '새닉네임'))
+          .thenThrow(Exception('네트워크 오류'));
+      await pump(tester, user: _user(bio: '기존 소개'));
+      await changeNicknameAndBio(tester);
+      when(() => mockUserService.fetchMyProfile(1)).thenThrow(Exception('조회 실패'));
+
+      await tapSave(tester);
+      expect(find.text('save_failed'.tr()), findsOneWidget);
+
+      when(() => mockUserService.updateNickname(1, '새닉네임')).thenAnswer((_) async {});
+      await tapSave(tester);
+
+      verify(() => mockUserService.updateBio(1, '새 소개')).called(1);
+      verify(() => mockUserService.updateNickname(1, '새닉네임')).called(2);
+      expect(find.byType(EditProfileWidget), findsNothing);
+    });
+
+    testWidgets('그 사이 다른 사람이 쓴 닉네임이면 닉네임 칸에 이유를 보여준다', (tester) async {
+      when(() => mockUserService.updateBio(1, '새 소개')).thenAnswer((_) async {});
+      when(() => mockUserService.updateNickname(1, '새닉네임')).thenThrow(
+        DioException(
+          requestOptions: RequestOptions(path: '/users/1'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/users/1'),
+            statusCode: 409,
+          ),
+        ),
+      );
+      await pump(tester, user: _user(bio: '기존 소개'));
+      await changeNicknameAndBio(tester);
+
+      await tapSave(tester);
+
+      expect(find.text('nickname_already_in_use'.tr()), findsOneWidget);
+      expect(find.text('save_failed'.tr()), findsNothing);
       expect(find.byType(EditProfileWidget), findsOneWidget);
     });
   });

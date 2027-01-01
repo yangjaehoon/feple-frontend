@@ -173,7 +173,7 @@ void main() {
 
     final provider = UserProvider(mockUserService);
     if (withUser) {
-      when(() => mockUserService.fetchUser(1)).thenAnswer((_) async => _user());
+      when(() => mockUserService.fetchMyProfile(1)).thenAnswer((_) async => _user());
       await provider.fetchUser(1);
     }
 

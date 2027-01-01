@@ -24,10 +24,9 @@ class UserProvider with ChangeNotifier {
 
   late final Future<void> _initialLoad;
 
-  /// 인증 세대. 수동 로그인([setUser])·로그아웃([logout])처럼 **사용자가
-  /// 의도한** 인증 변화마다 올린다.
+  /// 인증 세대. 로그인·로그아웃·프로필 반영처럼 [user]가 바뀔 때마다 올린다.
   ///
-  /// 자동 로그인의 프로필 갱신([fetchUserFromToken])은 느린 네트워크에서
+  /// 프로필 조회([fetchUserFromToken], [fetchUser])는 느린 네트워크에서
   /// 수십 초가 걸릴 수 있는데, 그 사이 사용자가 직접 로그인/로그아웃하면
   /// 뒤늦게 도착한 결과가 그걸 덮어쓴다 — 특히 낡은 토큰의 401 정리가
   /// 방금 만든 세션을 끊어버린다. 응답 시점에 세대가 달라졌으면 버린다.
@@ -61,8 +60,31 @@ class UserProvider with ChangeNotifier {
     await Prefs.migrateLegacyOnboarding(me.id);
   }
 
+  /// 내 프로필을 서버에서 다시 읽는다. 기다리는 사이 로그아웃하거나 다른 계정으로
+  /// 로그인했으면 결과를 버린다 — 반영하면 이전 계정이 되살아난다.
   Future<void> fetchUser(int userId) async {
-    await _applyUser(await _userService.fetchUser(userId));
+    final generation = _authGeneration;
+    final me = await _userService.fetchMyProfile(userId);
+    if (_isStale(generation)) return;
+    await _applyUser(me);
+  }
+
+  /// 서버에 저장된 프로필 변경을 재조회 없이 반영한다. 저장 전에 출발한 조회가
+  /// 늦게 와서 되돌리지도 못한다([_applyUser]가 세대를 올린다).
+  Future<void> applyProfileEdit(
+    int userId, {
+    String? nickname,
+    String? bio,
+    String? profileImageUrl,
+  }) async {
+    final me = _user;
+    if (me == null || me.id != userId || _isLoggingOut) return;
+    await _applyUser(me.copyWith(
+      nickname: nickname,
+      bio: bio,
+      profileImageUrl: profileImageUrl,
+      nicknameChangedAt: nickname == null ? null : DateTime.now(),
+    ));
   }
 
   Future<void> _loadFromSecureStorage() async {
@@ -150,6 +172,8 @@ class UserProvider with ChangeNotifier {
       // onboarding 완료 플래그는 유저 단위(onboardingCompleted_{id})라
       // 로그아웃 시 리셋하지 않는다 — 재로그인 시 온보딩 반복 방지
       _user = null;
+      // 로그아웃 정리를 기다리는 동안 출발한 조회(앱 복귀 새로고침 등)도 무효화한다.
+      _authGeneration++;
       notifyListeners();
       // 로그아웃 후에도 이전 계정의 안 읽은 알림 배지가 아이콘에 남아있지
       // 않도록 초기화
@@ -221,6 +245,7 @@ class UserProvider with ChangeNotifier {
           !_isStale(generation) &&
           (status == 401 || status == 403 || status == 404)) {
         _user = null;
+        _authGeneration++;
         await TokenStore.clear();
         // 다음에 로그인하는 계정에 이 계정의 캐시가 보이지 않도록 (logout과 같은 순서)
         await ApiCacheStore.clearAll();
@@ -233,7 +258,7 @@ class UserProvider with ChangeNotifier {
 
   bool _isStale(int generation) {
     if (generation == _authGeneration) return false;
-    debugPrint('[UserProvider] 자동 로그인 결과 폐기 — 그 사이 인증 상태가 바뀜');
+    debugPrint('[UserProvider] 프로필 조회 결과 폐기 — 그 사이 인증 상태가 바뀜');
     return true;
   }
 }

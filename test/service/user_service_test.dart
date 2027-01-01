@@ -67,6 +67,19 @@ void main() {
       expect((await service.fetchUserFromToken('t')).nickname, 'new');
     });
 
+    test('fetchMyProfile은 캐시된 프로필이 있어도 서버에 묻는다', () async {
+      for (final nickname in ['old', 'new']) {
+        server.enqueue(
+          body: '{"id":1,"nickname":"$nickname","level":"BRONZE"}',
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      // fetchUser는 /users/1을 캐시에 남긴다
+      expect((await service.fetchUser(1)).nickname, 'old');
+      expect((await service.fetchMyProfile(1)).nickname, 'new');
+    });
+
     test('checkNicknameAvailability는 같은 닉네임도 매번 서버에 묻는다', () async {
       for (final available in [true, false]) {
         server.enqueue(

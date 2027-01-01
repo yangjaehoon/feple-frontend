@@ -33,13 +33,18 @@ class AppUser {
     );
   }
 
-  AppUser copyWith({bool? ageVerificationRequired}) => AppUser(
+  AppUser copyWith({
+    String? nickname,
+    String? bio,
+    DateTime? nicknameChangedAt,
+    bool? ageVerificationRequired,
+  }) => AppUser(
     id: id,
-    nickname: nickname,
+    nickname: nickname ?? this.nickname,
     profileImageUrl: profileImageUrl,
     level: level,
-    bio: bio,
-    nicknameChangedAt: nicknameChangedAt,
+    bio: bio ?? this.bio,
+    nicknameChangedAt: nicknameChangedAt ?? this.nicknameChangedAt,
     ageVerificationRequired:
         ageVerificationRequired ?? this.ageVerificationRequired,
   );

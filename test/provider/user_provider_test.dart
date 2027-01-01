@@ -157,7 +157,7 @@ void main() {
   // ───────────────────────────────────────────────────
   group('B. fetchUser', () {
     test('성공 시 user 업데이트', () async {
-      when(() => mockService.fetchUser(42))
+      when(() => mockService.fetchMyProfile(42))
           .thenAnswer((_) async => _user(id: 42, nickname: '업데이트'));
 
       final provider = await make();
@@ -167,7 +167,7 @@ void main() {
     });
 
     test('서비스 예외 시 user 변경 없음 (예외 전파)', () async {
-      when(() => mockService.fetchUser(42)).thenThrow(Exception('network error'));
+      when(() => mockService.fetchMyProfile(42)).thenThrow(Exception('network error'));
 
       final provider = await make();
 
@@ -351,7 +351,7 @@ void main() {
   // ───────────────────────────────────────────────────
   group('E. 게터', () {
     test('currentUserId는 user?.id 반환', () async {
-      when(() => mockService.fetchUser(10))
+      when(() => mockService.fetchMyProfile(10))
           .thenAnswer((_) async => _user(id: 10));
 
       final provider = await make();
@@ -362,7 +362,7 @@ void main() {
     });
 
     test('currentProfileImageUrl은 user?.profileImageUrl 반환', () async {
-      when(() => mockService.fetchUser(10)).thenAnswer((_) async =>
+      when(() => mockService.fetchMyProfile(10)).thenAnswer((_) async =>
           AppUser(id: 10, nickname: '유저', profileImageUrl: 'https://img.example.com/pic.jpg'));
 
       final provider = await make();
@@ -515,6 +515,80 @@ void main() {
 
       expect(provider.user?.id, 42);
       expect(await TokenStore.readAccessToken(), _testToken);
+    });
+
+    test('프로필 조회 도중 로그아웃하면 늦게 온 결과가 로그아웃을 되돌리지 않는다',
+        () async {
+      final provider = await make();
+      await provider.setUser(_user());
+      final slow = Completer<AppUser>();
+      when(() => mockService.fetchMyProfile(42))
+          .thenAnswer((_) => slow.future);
+
+      final inFlight = provider.fetchUser(42);
+      await provider.logout();
+      slow.complete(_user());
+      await inFlight;
+
+      expect(provider.user, isNull);
+      expect(_storage.containsKey(_kUserJson), isFalse,
+          reason: '유저 캐시가 남으면 다음 실행에서 되살아난다');
+    });
+
+    test('로그아웃 정리 중에 출발한 조회도 로그아웃을 되돌리지 않는다', () async {
+      final provider = await make();
+      await provider.setUser(_user());
+      final slow = Completer<AppUser>();
+      when(() => mockService.fetchMyProfile(42))
+          .thenAnswer((_) => slow.future);
+
+      final loggingOut = provider.logout();
+      final inFlight = provider.fetchUser(42);
+      await loggingOut;
+      slow.complete(_user());
+      await inFlight;
+
+      expect(provider.user, isNull);
+    });
+
+    test('프로필 조회 도중 다른 계정으로 로그인하면 늦게 온 결과를 버린다', () async {
+      final provider = await make();
+      await provider.setUser(_user());
+      final slow = Completer<AppUser>();
+      when(() => mockService.fetchMyProfile(42))
+          .thenAnswer((_) => slow.future);
+
+      final inFlight = provider.fetchUser(42);
+      await provider.setUser(_user(id: 7, nickname: '새 계정'));
+      slow.complete(_user());
+      await inFlight;
+
+      expect(provider.user?.id, 7);
+    });
+
+    test('프로필 저장 전에 출발한 조회가 저장한 값을 되돌리지 않는다', () async {
+      final provider = await make();
+      await provider.setUser(_user(nickname: '이전'));
+      final slow = Completer<AppUser>();
+      when(() => mockService.fetchMyProfile(42))
+          .thenAnswer((_) => slow.future);
+
+      final inFlight = provider.fetchUser(42);
+      await provider.applyProfileEdit(42, nickname: '이후');
+      slow.complete(_user(nickname: '이전'));
+      await inFlight;
+
+      expect(provider.user?.nickname, '이후');
+      expect(provider.user?.nicknameChangedAt, isNotNull);
+    });
+
+    test('다른 계정의 프로필 저장 결과는 반영하지 않는다', () async {
+      final provider = await make();
+      await provider.setUser(_user(id: 7, nickname: '새 계정'));
+
+      await provider.applyProfileEdit(42, nickname: '이전 계정');
+
+      expect(provider.user?.nickname, '새 계정');
     });
 
     test('setUser와 logout이 세대를 올린다', () async {

@@ -1,5 +1,6 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_assets.dart';
+import 'package:feple/common/util/dio_error_helper.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_error_state.dart';
@@ -49,9 +50,10 @@ class ProfileWidgetState extends State<ProfileWidget>
     } catch (e) {
       if (!mounted) return;
       debugPrint('profile fetch error: $e');
-      // 캐시된 프로필이 이미 있으면 화면을 에러로 덮지 않고 토스트로만 알림
+      // 프로필이 이미 있으면 화면을 에러로 덮지 않고 토스트로만 알림. 앱 복귀 때마다
+      // 도는 조회라 연결이 끊긴 동안에는 알리지 않는다
       if (hadCachedUser) {
-        context.showErrorSnackbar('refresh_failed'.tr());
+        if (!isOffline(e)) context.showErrorSnackbar('refresh_failed'.tr());
       } else {
         setState(() => _hasError = true);
       }

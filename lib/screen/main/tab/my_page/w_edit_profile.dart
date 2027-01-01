@@ -12,6 +12,8 @@ import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/common/widget/w_nickname_field.dart';
 import 'package:feple/injection.dart';
+import 'package:feple/model/nickname_check_result.dart';
+import 'package:feple/model/user_model.dart';
 import 'package:feple/screen/main/tab/my_page/w_profile_avatar_ring.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/service/user_service.dart';
@@ -99,93 +101,115 @@ class _EditProfileWidgetState extends State<EditProfileWidget> {
     }
   }
 
+  /// 저장할 수 없는 닉네임이면 입력칸에 이유를 표시하고 false를 돌려준다.
+  bool _validateNickname(String nickname) {
+    if (_isNicknameLocked) return true;
+    final field = _nicknameKey.currentState;
+    final errorKey = switch (nickname) {
+      '' => 'enter_nickname',
+      _ when !NicknameCheckResult.isValidLength(nickname) => 'nickname_length_error',
+      _ when nickname == _originalNickname => null,
+      // 닉네임이 변경된 경우 중복 확인 필수
+      _ when field?.available == null || field?.lastCheckedNickname != nickname =>
+        'nickname_check_req',
+      _ when field?.available == false => 'nickname_invalid',
+      _ => null,
+    };
+    if (errorKey != null) field?.showError(errorKey.tr());
+    return errorKey == null;
+  }
+
   Future<void> _save() async {
     final userProvider = context.read<UserProvider>();
     final user = userProvider.user;
     if (user == null) return;
 
-    final nicknameState = _nicknameKey.currentState;
     final newNickname = _isNicknameLocked
         ? user.nickname
-        : (nicknameState?.currentNickname ?? '');
-    if (!_isNicknameLocked) {
-      if (newNickname.isEmpty) {
-        nicknameState?.showError('enter_nickname'.tr());
-        return;
-      }
-      if (newNickname.length < 2 || newNickname.length > 8) {
-        nicknameState?.showError('nickname_length_error'.tr());
-        return;
-      }
-      // 닉네임이 변경된 경우 중복 확인 필수
-      if (newNickname != _originalNickname) {
-        if (nicknameState?.available == null || nicknameState?.lastCheckedNickname != newNickname) {
-          nicknameState?.showError('nickname_check_req'.tr());
-          return;
-        }
-        if (nicknameState?.available == false) {
-          nicknameState?.showError('nickname_invalid'.tr());
-          return;
-        }
-      }
-    }
+        : (_nicknameKey.currentState?.currentNickname ?? '');
+    if (!_validateNickname(newNickname)) return;
 
     FocusScope.of(context).unfocus();
     setState(() => _isSaving = true);
     try {
-      final userService = sl<UserService>();
-
-      final pickedImage = _pickedImage;
-      final newBio = _bioController.text.trim();
-      // 세 항목은 서로 무관한 별도 엔드포인트라 병렬 실행 — 순차 실행 시
-      // 지연이 합산되어 사진+닉네임+소개를 함께 바꾸면 저장이 불필요하게 느려짐
-      await Future.wait([
-        if (pickedImage != null) userService.updateProfileImage(user.id, pickedImage),
-        if (newNickname != user.nickname) userService.updateNickname(user.id, newNickname),
-        if (newBio != (user.bio ?? '')) userService.updateBio(user.id, newBio),
-      ]);
-
-      await userProvider.fetchUser(user.id);
-
+      await _submitChanges(userProvider, user, newNickname);
       if (!mounted) return;
       context.showSuccessSnackbar('profile_updated'.tr());
       Navigator.of(context).pop();
-    } on BannedWordException {
-      await _resyncAfterPartialSave(userProvider, user.id);
-      if (!mounted) return;
-      setState(() => _bioError = 'bio_banned_word'.tr());
     } catch (e) {
-      await _resyncAfterPartialSave(userProvider, user.id);
-      if (!mounted) return;
       debugPrint('profile save error: $e');
-      context.showErrorSnackbar(networkAwareErrorKey(e, 'save_failed').tr());
+      await _resyncAfterPartialSave(userProvider, user.id);
+      if (mounted) _showSaveError(e);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  /// 항목별 엔드포인트를 병렬 호출하므로 일부만 저장된 채 실패할 수 있다.
-  /// 서버 상태를 다시 읽고 화면의 "원본" 기준값까지 맞춰야, 이미 저장된 닉네임이
-  /// 미저장인 것처럼 보이거나(뒤로가기 시 변경사항 삭제 확인창) 서버에서 시작된
+  /// 바뀐 항목을 하나씩 저장한다. 서버는 항목마다 유저 정보 전체를 읽고 다시 쓰므로
+  /// 동시에 보내면 나중에 끝난 저장이 다른 항목을 옛 값으로 되돌린다.
+  /// 거절될 수 있는 소개·닉네임을 먼저, 오래 걸리는 사진을 마지막에 보낸다.
+  Future<void> _submitChanges(
+    UserProvider userProvider,
+    AppUser user,
+    String newNickname,
+  ) async {
+    final userService = sl<UserService>();
+    final pickedImage = _pickedImage;
+    final newBio = _bioController.text.trim();
+
+    if (newBio != (user.bio ?? '')) {
+      await userService.updateBio(user.id, newBio);
+      await userProvider.applyProfileEdit(user.id, bio: newBio);
+    }
+    if (newNickname != user.nickname) {
+      await userService.updateNickname(user.id, newNickname);
+      await userProvider.applyProfileEdit(user.id, nickname: newNickname);
+    }
+    if (pickedImage != null) {
+      await userService.updateProfileImage(user.id, pickedImage);
+      await userProvider.applyProfileEdit(user.id);
+    }
+    await _refetchProfile(userProvider, user.id);
+  }
+
+  /// 저장은 이미 끝났으므로 재조회 실패를 저장 실패로 알리지 않는다.
+  Future<void> _refetchProfile(UserProvider userProvider, int userId) async {
+    try {
+      await userProvider.fetchUser(userId);
+    } catch (e) {
+      debugPrint('profile refetch error: $e');
+    }
+  }
+
+  void _showSaveError(Object error) {
+    final nicknameField = _nicknameKey.currentState;
+    if (error is BannedWordException) {
+      setState(() => _bioError = 'bio_banned_word'.tr());
+    } else if (isDioConflict(error) && nicknameField != null) {
+      nicknameField.showError('nickname_already_in_use'.tr());
+    } else {
+      context.showErrorSnackbar(networkAwareErrorKey(error, 'save_failed').tr());
+    }
+  }
+
+  /// 일부 항목만 저장된 채 실패할 수 있다. 응답을 못 받았을 뿐 서버에는 저장된 경우도
+  /// 있어 서버 상태를 다시 읽고, 화면의 "원본" 기준값까지 맞춘다 — 그래야 이미 저장된
+  /// 닉네임이 미저장인 것처럼 보이거나(뒤로가기 시 변경사항 삭제 확인창) 서버에서 시작된
   /// 닉네임 변경 잠금이 화면에 반영되지 않는 문제를 막을 수 있다.
   Future<void> _resyncAfterPartialSave(
     UserProvider userProvider,
     int userId,
   ) async {
-    try {
-      await userProvider.fetchUser(userId);
-    } catch (_) {
-      return;
-    }
-    final refreshed = userProvider.user;
-    if (refreshed == null || !mounted) return;
+    await _refetchProfile(userProvider, userId);
+    final current = userProvider.user;
+    if (current == null || !mounted) return;
     setState(() {
-      _originalNickname = refreshed.nickname;
-      _originalBio = refreshed.bio ?? '';
-      _lockedNicknameController.text = refreshed.nickname;
+      _originalNickname = current.nickname;
+      _originalBio = current.bio ?? '';
+      _lockedNicknameController.text = current.nickname;
       _isNicknameLocked = false;
       _nicknameDaysRemaining = 0;
-      _initNicknameLock(refreshed.nicknameChangedAt);
+      _initNicknameLock(current.nicknameChangedAt);
     });
   }
 

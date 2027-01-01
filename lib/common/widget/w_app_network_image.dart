@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/util/image_cache_key.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:flutter/material.dart';
 
@@ -40,6 +41,7 @@ class AppNetworkImage extends StatelessWidget {
     } else {
       child = CachedNetworkImage(
         imageUrl: url,
+        cacheKey: signedImageCacheKey(url),
         fit: fit,
         width: width,
         height: height,

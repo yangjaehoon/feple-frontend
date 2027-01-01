@@ -21,7 +21,7 @@ abstract final class ApiCachePolicy {
     // 텍스트 데이터 — presigned URL 없음 — 30일
     (['/songs'], 30 * 24 * 60 * 60 * 1000),
     // presigned URL 포함 — 백엔드 TTL(7일)보다 짧게 유지 — 6시간
-    (['/photos'], 6 * 60 * 60 * 1000),
+    (['/photos', '/diaries'], 6 * 60 * 60 * 1000),
     // 상태 변경 + presigned URL — 1시간
     (['/certifications'], 60 * 60 * 1000),
   ];

@@ -55,6 +55,27 @@ void main() {
       expect(image.memCacheWidth, 100);
     });
 
+    testWidgets('서명만 바뀐 같은 사진은 같은 캐시를 쓴다', (tester) async {
+      Future<String?> cacheKeyOf(String url) async {
+        await pumpCommonWidget(tester, AppNetworkImage(imageUrl: url));
+        return tester
+            .widget<CachedNetworkImage>(find.byType(CachedNetworkImage))
+            .cacheKey;
+      }
+
+      const photo = 'https://bucket.example.com/diary/a.jpg';
+      expect(
+        await cacheKeyOf('$photo?X-Amz-Date=1&X-Amz-Signature=old'),
+        photo,
+      );
+      expect(
+        await cacheKeyOf('$photo?X-Amz-Date=2&X-Amz-Signature=new'),
+        photo,
+      );
+      // 서명이 아닌 쿼리는 다른 사진을 가리킬 수 있어 주소 전체를 키로 쓴다
+      expect(await cacheKeyOf('$photo?size=large'), isNull);
+    });
+
     testWidgets('width 미지정 시 memCacheWidth 기본값은 400이다', (tester) async {
       await pumpCommonWidget(
         tester,

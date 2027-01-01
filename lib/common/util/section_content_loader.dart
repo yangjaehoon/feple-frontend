@@ -16,7 +16,8 @@ import 'package:flutter/widgets.dart';
 mixin SectionContentLoader<D extends Object, T extends StatefulWidget>
     on RefreshableSection<T> {
   final CancelToken _cancelToken = CancelToken();
-  int _latestRequest = 0;
+  int _latestStarted = 0;
+  int _latestApplied = 0;
 
   /// 마지막으로 성공한 조회 결과. 아직 없으면 null.
   D? content;
@@ -57,13 +58,15 @@ mixin SectionContentLoader<D extends Object, T extends StatefulWidget>
     }
   }
 
-  /// 겹쳐 호출되면 마지막에 시작한 조회만 반영한다.
+  /// 겹쳐 호출되면 먼저 온 성공은 그대로 반영하고, 더 나중에 시작한 조회가 이미
+  /// 반영된 뒤에 도착한 결과만 버린다. 뒤에 시작한 조회는 실패할 수도 있다.
   Future<void> _load(Future<D> Function() fetch) async {
-    final request = ++_latestRequest;
-    bool isOutdated() => !mounted || request != _latestRequest;
+    final request = ++_latestStarted;
+    bool isOutdated() => !mounted || request < _latestApplied;
     try {
       final next = await withCancelScope(_cancelToken, fetch);
       if (isOutdated()) return;
+      _latestApplied = request;
       setState(() {
         content = next;
         loadError = null;
@@ -71,7 +74,10 @@ mixin SectionContentLoader<D extends Object, T extends StatefulWidget>
     } catch (e) {
       if (isOutdated()) return;
       debugPrint('[$T] 섹션 로드 실패: $e');
-      if (content == null) setState(() => loadError = e);
+      // 더 나중에 시작한 조회가 진행 중이면 오류 화면은 그 결과를 보고 정한다
+      if (content == null && request == _latestStarted) {
+        setState(() => loadError = e);
+      }
       rethrow;
     }
   }

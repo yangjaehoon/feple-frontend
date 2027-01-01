@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:feple/common/util/image_cache_key.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/util/bottom_sheet_helper.dart';
@@ -313,6 +314,7 @@ class _CertCardState extends State<_CertCard> with NavigationGuard {
               : posterUrl != null
               ? CachedNetworkImage(
                   imageUrl: posterUrl,
+                  cacheKey: signedImageCacheKey(posterUrl),
                   fit: BoxFit.cover,
                   memCacheWidth: 180,
                   fadeInDuration: AppDimens.animXFast,

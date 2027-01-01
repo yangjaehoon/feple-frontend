@@ -335,6 +335,31 @@ void main() {
       expect(find.byType(ErrorState), findsNothing);
     });
 
+    testWidgets('겹친 새로고침 중 나중 것이 실패해도 먼저 것의 결과를 반영한다',
+        (tester) async {
+      await pump(tester);
+      await tester.pump();
+      final first = Completer<UserStats>();
+      when(() => mockUserActivityService.fetchStats(1))
+          .thenAnswer((_) => first.future);
+      AppEvents.appResumed.value++;
+      when(() => mockUserActivityService.fetchStats(1))
+          .thenThrow(Exception('서버 오류'));
+      AppEvents.appResumed.value++;
+      await tester.pump();
+
+      first.complete(const UserStats(
+        postCount: 77,
+        commentCount: 2,
+        certificationCount: 3,
+        scrapCount: 4,
+        likedPostCount: 5,
+      ));
+      await tester.pump();
+
+      expect(find.text('77'), findsOneWidget);
+    });
+
     testWidgets('당겨서 새로고침이 일부라도 실패하면 한 번 알린다', (tester) async {
       await pump(tester);
       await tester.pump();

@@ -485,6 +485,53 @@ void main() {
       expect(notifier.items.map((n) => n.id), [for (var id = 47; id > 0; id--) id]);
     });
 
+    test('삭제 요청이 진행 중이면 끝난 뒤의 목록으로 이어받는다', () async {
+      final deleteDone = Completer<void>();
+      when(() => mockService.delete(any())).thenAnswer((i) {
+        server.removeWhere((n) => n.id == i.positionalArguments.first);
+        return deleteDone.future;
+      });
+      final item = notifier.items.first;
+      notifier.removeLocally(item);
+      unawaited(notifier.confirmDismiss(item));
+      final loading = notifier.loadMore();
+      await pumpEventQueue();
+      deleteDone.complete();
+      await loading;
+
+      await loadAll();
+
+      expect(notifier.items.map((n) => n.id), [for (var id = 49; id > 0; id--) id]);
+    });
+
+    test('새로고침 뒤 삭제를 취소해도 나머지 알림이 빠지지 않는다', () async {
+      await notifier.loadMore();
+      final item = notifier.items[35];
+      notifier.removeLocally(item);
+      await notifier.refresh(force: true);
+      notifier.undoDismiss(item);
+
+      await loadAll();
+
+      expect(notifier.items.map((n) => n.id).toSet(),
+          {for (var id = 50; id > 0; id--) id});
+      expect(notifier.items.length, 50);
+    });
+
+    test('추가 로드를 중단시킨 새로고침이 실패해도 로딩 표시가 남지 않는다', () async {
+      when(() => mockService.fetchPage(1, filter: any(named: 'filter')))
+          .thenAnswer((_) => Completer<NotificationPage>().future);
+      when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+          .thenAnswer((_) async => throw Exception('network'));
+      unawaited(notifier.loadMore());
+      final shown = <bool>[];
+      notifier.addListener(() => shown.add(notifier.isLoadingMore));
+
+      await notifier.refreshSilently(force: true);
+
+      expect(shown.last, false);
+    });
+
     test('새 알림이 도착해 밀려도 같은 알림이 두 번 나오지 않는다', () async {
       server.insertAll(0, [_item(52), _item(51)]);
 
@@ -522,6 +569,32 @@ void main() {
       await pumpEventQueue();
 
       expect(notifier.items.map((n) => n.id), [10]);
+    });
+
+    test('전체 삭제 대기 중 개별 삭제가 실패하면 취소할 때 함께 되돌린다', () async {
+      when(() => mockService.delete(1)).thenThrow(Exception('network'));
+      final item = notifier.items.first;
+      notifier.removeLocally(item);
+      notifier.removeAllLocally();
+
+      await notifier.confirmDismiss(item);
+      expect(notifier.items, isEmpty);
+
+      notifier.undoDeleteAll();
+      expect(notifier.items.map((n) => n.id), [1, 2]);
+    });
+
+    test('전체 삭제 대기 중 조회가 실패했어도 취소하면 목록을 보여준다', () async {
+      notifier.removeAllLocally();
+      when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+          .thenThrow(Exception('network'));
+      await notifier.load();
+      expect(notifier.hasError, true);
+
+      notifier.undoDeleteAll();
+
+      expect(notifier.hasError, false);
+      expect(notifier.items.map((n) => n.id), [1, 2]);
     });
 
     test('전체 삭제 대기 중에는 다른 필터에서도 숨기고, 취소하면 다시 보여준다', () async {

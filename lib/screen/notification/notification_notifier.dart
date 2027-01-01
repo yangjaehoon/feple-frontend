@@ -36,6 +36,14 @@ class NotificationNotifier extends SafeChangeNotifier {
   // 그대로 다음 페이지를 부르면 그 수만큼 건너뛰게 된다.
   int _deletedSinceFetch = 0;
 
+  // 삭제 요청과 다음 페이지 조회가 겹치면 어느 쪽이 먼저 반영됐는지 알 수 없다 —
+  // 조회는 진행 중인 삭제를 기다리고, 조회 중에 삭제가 시작됐으면 다시 받는다.
+  Future<void> _deletesInFlight = Future.value();
+  int _deleteRequestCount = 0;
+
+  // 마지막으로 받은 페이지의 끝 알림 — 밀린 페이지에서 이어받을 위치를 찾는다
+  int? _lastFetchedId;
+
   // 이보다 적게 남으면 화면을 못 채워 스크롤로는 다음 페이지를 부를 수 없다.
   static const _refillThreshold = 10;
 
@@ -135,7 +143,9 @@ class NotificationNotifier extends SafeChangeNotifier {
       _notify();
     } catch (_) {
       // 그 사이 다른 조회가 시작됐으면 이 실패는 알릴 필요가 없다
-      if (generation == _fetchGeneration) rethrow;
+      if (generation != _fetchGeneration) return;
+      _notify(); // 이 조회가 중단시킨 추가 로드의 로딩 표시를 지운다
+      rethrow;
     }
   }
 
@@ -160,6 +170,7 @@ class NotificationNotifier extends SafeChangeNotifier {
     _items = _excludePendingDeletes(result.items);
     _hasMore = result.hasMore;
     _page = 1;
+    _lastFetchedId = result.items.lastOrNull?.id;
     // 조회 중에 지운 것은 응답에 반영됐는지 알 수 없어 남겨 둔다 — 많이 세면
     // 이미 받은 페이지를 한 번 더 확인할 뿐이지만, 적게 세면 알림을 건너뛴다.
     _deletedSinceFetch -= deletedBefore;
@@ -191,18 +202,23 @@ class NotificationNotifier extends SafeChangeNotifier {
 
   /// 다음 페이지를 붙인다. 새 알림이 생겼거나 더 받을 것이 없으면 true.
   Future<bool> _appendNextPage(int generation) async {
+    await _deletesInFlight;
+    if (generation != _fetchGeneration) return true;
     const size = ApiConstants.defaultPageSize;
+    final requestsBefore = _deleteRequestCount;
     final deletedBefore = _deletedSinceFetch;
     final page = max(0, _page * size - deletedBefore) ~/ size;
     // 전에 저장된 페이지를 받으면 그 뒤 도착한 알림 수만큼 목록이 어긋난다
     final result = await withForcedRefresh(
         () => _service.fetchPage(page, filter: filter));
     if (generation != _fetchGeneration) return true;
+    if (requestsBefore != _deleteRequestCount) return false;
     _deletedSinceFetch -= deletedBefore;
     _page = page + 1;
     _hasMore = result.hasMore;
     final added = _excludePendingDeletes(_itemsAfterLoaded(result.items));
     _items = [..._items, ...added];
+    _lastFetchedId = result.items.lastOrNull?.id ?? _lastFetchedId;
     return added.isNotEmpty || !_hasMore;
   }
 
@@ -210,8 +226,11 @@ class NotificationNotifier extends SafeChangeNotifier {
   /// 목록 끝에 붙으면 순서가 틀어지므로 다음 새로고침에 맡긴다.
   List<NotificationModel> _itemsAfterLoaded(List<NotificationModel> fetched) {
     final loadedIds = _items.map((n) => n.id).toSet();
-    final lastLoaded = fetched.lastIndexWhere((n) => loadedIds.contains(n.id));
-    return fetched.sublist(lastLoaded + 1);
+    final lastIndex = fetched.indexWhere((n) => n.id == _lastFetchedId);
+    return fetched
+        .skip(lastIndex + 1)
+        .where((n) => !loadedIds.contains(n.id))
+        .toList();
   }
 
   void setFilter(NotificationFilter filter) {
@@ -264,6 +283,10 @@ class NotificationNotifier extends SafeChangeNotifier {
     return items.where((n) => !_pendingDeleteIds.contains(n.id)).toList();
   }
 
+  /// 실행취소를 누를 수 있는 삭제가 남아 있는지 — 이때 다른 스낵바를 띄우면
+  /// 실행취소 스낵바가 닫히면서 삭제가 확정된다.
+  bool get hasUndoableDelete => _savedPositions.isNotEmpty || _savedAll != null;
+
   // 실행취소 지원: 로컬에서 제거하고 원래 인덱스 저장
   void removeLocally(NotificationModel item) {
     final index = _items.indexWhere((n) => n.id == item.id);
@@ -286,20 +309,32 @@ class NotificationNotifier extends SafeChangeNotifier {
   /// 알림인지 알 수 없어 목록을 다시 받는다.
   void _restore(NotificationModel item) {
     final saved = _savedPositions.remove(item.id);
+    final index = saved?.index ?? 0;
+    if (_isDeleteAllPending) {
+      // 지금 목록은 비어 있어야 한다 — 전체 삭제를 취소할 때 함께 되돌아오게 한다
+      final all = _savedAll?.items;
+      all?.insert(index <= all.length ? index : 0, item);
+      return;
+    }
     if (saved != null && saved.filter != filter) {
       if (!isDisposed) unawaited(refreshSilently(force: true));
       return;
     }
     if (_items.any((n) => n.id == item.id)) return;
-    final index = saved?.index ?? 0;
     _items.insert(index <= _items.length ? index : 0, item);
   }
 
   Future<void> confirmDismiss(NotificationModel item) async {
     try {
-      await _service.delete(item.id);
+      _deleteRequestCount++;
+      final request =
+          _service.delete(item.id).then((_) => _deletedSinceFetch++);
+      _deletesInFlight = Future.wait([
+        _deletesInFlight,
+        request.then((_) {}, onError: (Object _) {}),
+      ]);
+      await request;
       _savedPositions.remove(item.id);
-      _deletedSinceFetch++;
     } catch (e) {
       debugPrint('[Notification] delete 실패: $e');
       // 서버 삭제가 실패했는데 로컬에서만 지워진 채로 두면, pendingDeleteIds가
@@ -339,6 +374,7 @@ class NotificationNotifier extends SafeChangeNotifier {
     if (saved == null) return;
     if (saved.filter == filter) {
       _items = saved.items;
+      hasError = false;
     } else if (!isDisposed) {
       unawaited(load());
     }

@@ -5,10 +5,10 @@ import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_error_state.dart';
-import 'package:feple/common/widget/w_level_badge.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/screen/main/tab/my_page/w_edit_profile.dart';
 import 'package:feple/screen/main/tab/my_page/w_profile_avatar_ring.dart';
+import 'package:feple/screen/main/tab/my_page/w_profile_identity.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +29,8 @@ class ProfileWidget extends StatefulWidget {
 class ProfileWidgetState extends State<ProfileWidget>
     with NavigationGuard, RefreshableSection<ProfileWidget> {
   bool _fetched = false;
-  bool _hasError = false;
+  // 보여줄 프로필이 없을 때의 조회 실패
+  Object? _loadError;
 
   @override
   void didChangeDependencies() {
@@ -41,7 +42,7 @@ class ProfileWidgetState extends State<ProfileWidget>
   }
 
   Future<void> _fetchUser() async {
-    setState(() => _hasError = false);
+    setState(() => _loadError = null);
     try {
       await refreshSection();
     } catch (_) {
@@ -58,7 +59,7 @@ class ProfileWidgetState extends State<ProfileWidget>
       await userProvider.fetchUser(widget.userId);
     } catch (e) {
       debugPrint('profile fetch error: $e');
-      if (mounted && userProvider.user == null) setState(() => _hasError = true);
+      if (mounted && userProvider.user == null) setState(() => _loadError = e);
       if (!isOffline(e)) rethrow;
     }
   }
@@ -68,12 +69,11 @@ class ProfileWidgetState extends State<ProfileWidget>
     final user = context.select<UserProvider, AppUser?>((p) => p.user);
     final colors = context.appColors;
 
-    if (_hasError && user == null) {
-      return ErrorState(message: 'load_error'.tr(), onRetry: _fetchUser);
-    }
-
     if (user == null) {
-      return _buildSkeleton();
+      final error = _loadError;
+      return error == null
+          ? _buildSkeleton()
+          : ErrorState.network(error, onRetry: _fetchUser);
     }
 
     return Container(
@@ -82,32 +82,7 @@ class ProfileWidgetState extends State<ProfileWidget>
         children: [
           _buildProfileImage(user, colors),
           const SizedBox(height: AppDimens.space16),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Flexible(child: _buildNicknameText(user, colors)),
-              const SizedBox(width: AppDimens.space6),
-              LevelBadge(authorLevel: user.level, fontSize: 22),
-            ],
-          ),
-          if (user.bio != null && user.bio!.isNotEmpty) ...[
-            const SizedBox(height: AppDimens.space8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                user.bio!,
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeSm,
-                  color: colors.textSecondary,
-                  height: 1.4,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+          ProfileIdentity(user: user),
           const SizedBox(height: AppDimens.space16),
           _buildActionButton(
             context,
@@ -167,20 +142,6 @@ class ProfileWidgetState extends State<ProfileWidget>
             : const AssetImage(AppAssets.defaultAvatar),
         backgroundColor: colors.backgroundMain,
       ),
-    );
-  }
-
-  Widget _buildNicknameText(AppUser user, AbstractThemeColors colors) {
-    return Text(
-      user.nickname,
-      style: TextStyle(
-        fontSize: AppDimens.fontSizeDisplay,
-        fontWeight: FontWeight.w800,
-        color: colors.textTitle,
-        letterSpacing: -0.5,
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
   }
 

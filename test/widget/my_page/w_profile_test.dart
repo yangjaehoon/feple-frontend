@@ -158,7 +158,7 @@ void main() {
       await pump(tester);
       await tester.pump();
 
-      expect(find.text('load_error'.tr()), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
     });
 
     testWidgets('에러 상태에서 재시도하면 다시 불러온다', (tester) async {
@@ -171,7 +171,7 @@ void main() {
 
       await pump(tester);
       await tester.pump();
-      expect(find.text('load_error'.tr()), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
 
       await tester.tap(find.byType(FilledButton));
       await tester.pump();
@@ -196,7 +196,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('기존 유저'), findsOneWidget); // 화면은 유지
-      expect(find.text('load_error'.tr()), findsNothing);
+      expect(find.text('err_fetch_data'.tr()), findsNothing);
       expect(provider.user?.nickname, '기존 유저');
     });
   });

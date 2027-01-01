@@ -6,11 +6,13 @@ import 'package:feple/injection.dart';
 import 'package:feple/model/song_request_model.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/home/w_home_section_header.dart';
+import 'package:feple/screen/main/tab/my_page/my_page_section_navigation.dart';
 import 'package:feple/screen/main/tab/my_page/s_song_request_list.dart';
 import 'package:feple/screen/main/tab/my_page/w_section_see_all_button.dart';
 import 'package:feple/service/song_request_service.dart';
-import 'package:feple/common/util/app_route.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
+import 'package:feple/common/util/section_content_loader.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -25,59 +27,22 @@ class MySongRequestsView extends StatefulWidget {
 }
 
 class MySongRequestsViewState extends State<MySongRequestsView>
-    with RefreshableSection<MySongRequestsView> {
+    with
+        NavigationGuard,
+        RefreshableSection<MySongRequestsView>,
+        SectionContentLoader<List<SongRequestModel>, MySongRequestsView>,
+        MyPageSectionNavigation<MySongRequestsView> {
   final _service = sl<SongRequestService>();
-  List<SongRequestModel>? _requests;
-  bool _isLoading = true;
-  bool _hasError = false;
-  Object? _error;
-  int? _userId;
 
   @override
-  Future<void> refreshSection() => _load();
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  Future<List<SongRequestModel>> fetchContent() async {
     final userId = context.read<UserProvider>().currentUserId;
-    if (userId != null && userId != _userId) {
-      _userId = userId;
-      _load();
-    }
+    // 로그아웃 정리 중 — 곧 이 화면이 사라진다
+    if (userId == null) return const [];
+    return _service.fetchAllMyRequests(userId);
   }
 
-  Future<void> _load() async {
-    if (_userId == null) return;
-    setState(() {
-      _isLoading = true;
-      _hasError = false;
-    });
-    try {
-      final list = await _service.fetchAllMyRequests(_userId!);
-      if (mounted) {
-        setState(() {
-          _requests = list;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _hasError = true;
-          _error = e;
-        });
-      }
-    }
-  }
-
-  Future<void> _openFullList() async {
-    await Navigator.push(
-      context,
-      SlideRoute(builder: (_) => const SongRequestListScreen()),
-    );
-    if (mounted) unawaited(_load());
-  }
+  Future<void> _openFullList() => openAndRefresh(const SongRequestListScreen());
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +54,7 @@ class MySongRequestsViewState extends State<MySongRequestsView>
         HomeSectionHeader(
           title: 'song_request_history'.tr(),
           trailing: SectionSeeAllButton(
-            onTap: _isLoading ? null : _openFullList,
+            onTap: isFirstLoading ? null : _openFullList,
           ),
         ),
         _buildContent(colors),
@@ -98,10 +63,10 @@ class MySongRequestsViewState extends State<MySongRequestsView>
   }
 
   Widget _buildContent(AbstractThemeColors colors) {
-    if (_isLoading) return _buildSkeleton();
-    if (_hasError) return _buildError();
-
-    final items = _requests ?? [];
+    final error = loadError;
+    if (error != null) return _buildError(error);
+    final items = content;
+    if (items == null) return _buildSkeleton();
     if (items.isEmpty) return _buildEmpty();
 
     final preview = items.take(_previewCount).toList();
@@ -203,10 +168,10 @@ class MySongRequestsViewState extends State<MySongRequestsView>
     );
   }
 
-  Widget _buildError() {
+  Widget _buildError(Object error) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: ErrorState.network(_error!, onRetry: _load),
+      child: ErrorState.network(error, onRetry: retry),
     );
   }
 }

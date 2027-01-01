@@ -1,9 +1,12 @@
 import 'package:feple/common/common.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
+import 'package:feple/common/util/section_content_loader.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/screen/main/tab/home/w_home_section_header.dart';
+import 'package:feple/screen/main/tab/my_page/my_page_section_navigation.dart';
 import 'package:feple/screen/main/tab/my_page/w_section_see_all_button.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/model/certification_model.dart';
@@ -13,7 +16,6 @@ import 'package:feple/screen/main/tab/my_page/w_certification_ring.dart';
 import 'package:feple/screen/main/tab/my_page/w_section_empty_state.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/service/certification_service.dart';
-import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
 
@@ -25,40 +27,18 @@ class FestivalCertificationWidget extends StatefulWidget {
 }
 
 class FestivalCertificationWidgetState extends State<FestivalCertificationWidget>
-    with RefreshableSection<FestivalCertificationWidget> {
+    with
+        NavigationGuard,
+        RefreshableSection<FestivalCertificationWidget>,
+        SectionContentLoader<List<CertificationModel>, FestivalCertificationWidget>,
+        MyPageSectionNavigation<FestivalCertificationWidget> {
   final _certService = sl<CertificationService>();
-  List<CertificationModel>? _certifications;
-  bool _isLoading = true;
-  bool _hasError = false;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
+  Future<List<CertificationModel>> fetchContent() =>
+      _certService.getMyCertifications();
 
-  @override
-  Future<void> refreshSection() => _load();
-
-  Future<void> _load() async {
-    setState(() { _isLoading = true; _hasError = false; });
-    try {
-      final list = await _certService.getMyCertifications();
-      if (mounted) setState(() { _certifications = list; _isLoading = false; });
-    } catch (e) {
-      debugPrint('[Certification] 인증 목록 로드 실패: $e');
-      if (mounted) setState(() { _hasError = true; _isLoading = false; });
-    }
-  }
-
-  Future<void> _openDetail() async {
-    await Navigator.push(
-      context,
-      SlideRoute(builder: (_) => const CertificationListScreen()),
-    );
-    // 상세에 머무는 동안 이 위젯이 사라졌을 수 있다(로그아웃 등)
-    if (mounted) unawaited(_load()); // 돌아왔을 때 목록 새로고침
-  }
+  Future<void> _openDetail() => openAndRefresh(const CertificationListScreen());
 
   @override
   Widget build(BuildContext context) {
@@ -70,17 +50,17 @@ class FestivalCertificationWidgetState extends State<FestivalCertificationWidget
         HomeSectionHeader(
           title: 'festival_certification'.tr(),
           trailing: SectionSeeAllButton(
-            onTap: _isLoading ? null : _openDetail,
+            onTap: isFirstLoading ? null : _openDetail,
           ),
         ),
-        if (_hasError)
-          ErrorState(message: 'load_error'.tr(), onRetry: _load)
+        if (loadError != null)
+          ErrorState(message: 'load_error'.tr(), onRetry: retry)
         else
           SizedBox(
             height: ResponsiveSize(context).w(150),
-            child: _isLoading
+            child: isFirstLoading
                 ? _buildSkeletonList()
-                : _certifications == null || _certifications!.isEmpty
+                : content!.isEmpty
                     ? _buildEmptyState()
                     : _buildCertList(colors),
           ),
@@ -127,7 +107,7 @@ class FestivalCertificationWidgetState extends State<FestivalCertificationWidget
   Widget _buildCertList(AbstractThemeColors colors) {
     // 승인된 것만 보여주면 대기중/거절만 있는 경우 "제출 이력이 없다"는
     // 빈 상태로 잘못 보임 — 상세 화면과 동일하게 모든 상태를 표시
-    final certs = _certifications!;
+    final certs = content!;
     return ListView.builder(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12),

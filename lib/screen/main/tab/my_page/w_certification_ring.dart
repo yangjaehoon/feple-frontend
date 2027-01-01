@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/common.dart';
+import 'package:feple/common/util/image_cache_key.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:flutter/material.dart';
 
@@ -50,7 +51,11 @@ class CertificationRing extends StatelessWidget {
           radius: ResponsiveSize(context).w(44),
           backgroundColor: ringColor.withValues(alpha: 0.15),
           backgroundImage: imageUrl != null
-              ? CachedNetworkImageProvider(imageUrl!, maxWidth: 132)
+              ? CachedNetworkImageProvider(
+                  imageUrl!,
+                  maxWidth: 132,
+                  cacheKey: signedImageCacheKey(imageUrl!),
+                )
               : null,
           child: overlay ??
               (imageUrl == null

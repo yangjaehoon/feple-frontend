@@ -18,4 +18,8 @@ class AppEvents {
 
   /// 앱이 포그라운드로 복귀할 때마다 값 증가 — 구독 측에서 refresh 트리거용.
   static final appResumed = ValueNotifier<int>(0);
+
+  /// 마이페이지 탭으로 들어올 때마다 값 증가. 탭은 계속 살아 있어, 다른 탭에서 쓴
+  /// 글·댓글이 통계에 반영되려면 들어올 때 다시 읽어야 한다.
+  static final myPageOpened = ValueNotifier<int>(0);
 }

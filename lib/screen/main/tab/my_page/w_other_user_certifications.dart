@@ -1,14 +1,9 @@
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/navigate_after_fetch.dart';
-import 'package:feple/common/util/responsive_size.dart';
-import 'package:feple/common/widget/w_skeleton_box.dart';
-import 'package:feple/common/widget/w_tap_loading_indicator.dart';
-import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/certification_model.dart';
-import 'package:feple/screen/main/tab/my_page/cert_status_style.dart';
-import 'package:feple/screen/main/tab/my_page/w_certification_ring.dart';
+import 'package:feple/screen/main/tab/my_page/w_certification_badge.dart';
 import 'package:feple/screen/main/tab/search/festival_information/f_festival_information.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
@@ -35,71 +30,48 @@ class _OtherUserCertificationsState extends State<OtherUserCertifications> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final certs = widget.certifications;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            children: [
-              Icon(Icons.verified_rounded, color: colors.activate, size: 18),
-              const SizedBox(width: AppDimens.space6),
-              Text(
-                'certification_badge'.tr(),
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeMd,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textTitle,
-                ),
-              ),
-              if (certs != null) ...[
-                const SizedBox(width: AppDimens.space6),
-                Text(
-                  '${certs.length}',
-                  style: TextStyle(
-                    fontSize: AppDimens.fontSizeSm,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+        _buildHeader(colors),
         const SizedBox(height: AppDimens.space12),
-        SizedBox(
-          height: ResponsiveSize(context).w(150),
-          child: certs == null
-              ? _buildSkeleton()
-              : certs.isEmpty
-                  ? _buildEmpty(colors)
-                  : _buildList(certs, colors),
+        CertificationBadgeList(
+          certifications: widget.certifications,
+          emptyState: _buildEmpty(colors),
+          loadingFestivalId: _navigatingFestivalId,
+          onTap: (cert) => _navigateToFestival(cert.festivalId),
         ),
       ],
     );
   }
 
-  Widget _buildSkeleton() {
-    final ringSize = CertificationRing.diameter(context);
-    return ListView.builder(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      itemCount: 3,
-      itemBuilder: (_, _) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SkeletonBox(
-              width: ringSize,
-              height: ringSize,
-              borderRadius: BorderRadius.circular(ringSize / 2),
+  Widget _buildHeader(AbstractThemeColors colors) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          Icon(Icons.verified_rounded, color: colors.activate, size: 18),
+          const SizedBox(width: AppDimens.space6),
+          Text(
+            'certification_badge'.tr(),
+            style: TextStyle(
+              fontSize: AppDimens.fontSizeMd,
+              fontWeight: FontWeight.w700,
+              color: colors.textTitle,
             ),
-            const SizedBox(height: AppDimens.space6),
-            const SkeletonBox(width: 72, height: 11),
+          ),
+          if (widget.certifications case final certs?) ...[
+            const SizedBox(width: AppDimens.space6),
+            Text(
+              '${certs.length}',
+              style: TextStyle(
+                fontSize: AppDimens.fontSizeSm,
+                fontWeight: FontWeight.w600,
+                color: colors.textSecondary,
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -122,15 +94,6 @@ class _OtherUserCertificationsState extends State<OtherUserCertifications> {
     );
   }
 
-  Widget _buildList(List<CertificationModel> certs, AbstractThemeColors colors) {
-    return ListView.builder(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      itemCount: certs.length,
-      itemBuilder: (_, i) => _buildItem(certs[i], colors),
-    );
-  }
-
   Future<void> _navigateToFestival(int festivalId) async {
     if (_navigatingFestivalId != null) return;
     await navigateAfterFetch(
@@ -144,42 +107,6 @@ class _OtherUserCertificationsState extends State<OtherUserCertifications> {
       },
       errorTag: 'OtherUserProfile',
       awaitNavigation: false,
-    );
-  }
-
-  Widget _buildItem(CertificationModel cert, AbstractThemeColors colors) {
-    final isEnglish = context.isEnglish;
-    final ringColor = CertStatus.approved.displayColor(colors);
-    final isLoading = _navigatingFestivalId == cert.festivalId;
-    return TapScale(
-      onTap: isLoading ? null : () => _navigateToFestival(cert.festivalId),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CertificationRing(
-              imageUrl: cert.posterUrl,
-              ringColor: ringColor,
-              overlay: isLoading ? const TapLoadingIndicator() : null,
-            ),
-            const SizedBox(height: AppDimens.space6),
-            SizedBox(
-              width: ResponsiveSize(context).w(106),
-              child: Text(
-                cert.displayFestivalTitle(isEnglish),
-                style: TextStyle(
-                    fontSize: AppDimens.fontSizeXxs,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textTitle),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

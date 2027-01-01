@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -99,13 +100,26 @@ void main() {
       await pump(tester);
       await tester.pump();
 
-      expect(find.text('load_error'.tr()), findsOneWidget);
+      expect(find.text('err_fetch_data'.tr()), findsOneWidget);
 
       await tester.tap(find.byType(FilledButton));
       await tester.pump();
 
       expect(find.text('복구된 인증'), findsOneWidget);
     });
+  });
+
+  testWidgets('인터넷이 끊겼으면 연결 오류로 안내한다', (tester) async {
+    when(() => mockService.getMyCertifications())
+        .thenAnswer((_) async => throw DioException(
+              requestOptions: RequestOptions(path: '/certifications'),
+              type: DioExceptionType.connectionError,
+            ));
+
+    await pump(tester);
+    await tester.pump();
+
+    expect(find.text('connection_error'.tr()), findsOneWidget);
   });
 
   group('FestivalCertificationWidget 전체보기', () {

@@ -50,7 +50,7 @@ class FestivalDiaryWidgetState extends State<FestivalDiaryWidget>
           trailing: SectionSeeAllButton(onTap: isFirstLoading ? null : _openList),
         ),
         if (loadError != null)
-          ErrorState(message: 'load_error'.tr(), onRetry: retry)
+          ErrorState.network(loadError!, onRetry: retry)
         else
           SizedBox(
             height: ResponsiveSize(context).w(150),

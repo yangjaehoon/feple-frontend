@@ -212,6 +212,50 @@ class _RatingSheetState extends State<RatingSheet> {
     );
   }
 
+  Widget _buildForm(AbstractThemeColors colors) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHeader(colors),
+          const SizedBox(height: AppDimens.space4),
+          Text(
+            widget.festivalTitle,
+            style: TextStyle(
+              fontSize: AppDimens.fontSizeSm,
+              color: colors.textSecondary,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: AppDimens.space20),
+          _buildStarRow(),
+          const SizedBox(height: AppDimens.space20),
+          _buildReviewField(colors),
+          if (_submitError case final message?) ...[
+            const SizedBox(height: AppDimens.space4),
+            Text(
+              message,
+              style: TextStyle(
+                fontSize: AppDimens.fontSizeSm,
+                color: colors.error,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppDimens.space12),
+          LoadingButton(
+            label: 'done'.tr(),
+            onPressed: _selectedRating > 0 ? _submit : null,
+            isLoading: _isSubmitting,
+            backgroundColor: colors.activate,
+          ),
+          const SizedBox(height: AppDimens.space16),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -238,47 +282,7 @@ class _RatingSheetState extends State<RatingSheet> {
           children: [
             const BottomSheetHandle(),
             const SizedBox(height: AppDimens.space12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(colors),
-                  const SizedBox(height: AppDimens.space4),
-                  Text(
-                    widget.festivalTitle,
-                    style: TextStyle(
-                      fontSize: AppDimens.fontSizeSm,
-                      color: colors.textSecondary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: AppDimens.space20),
-                  _buildStarRow(),
-                  const SizedBox(height: AppDimens.space20),
-                  _buildReviewField(colors),
-                  if (_submitError case final message?) ...[
-                    const SizedBox(height: AppDimens.space4),
-                    Text(
-                      message,
-                      style: TextStyle(
-                        fontSize: AppDimens.fontSizeSm,
-                        color: colors.error,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: AppDimens.space12),
-                  LoadingButton(
-                    label: 'done'.tr(),
-                    onPressed: _selectedRating > 0 ? _submit : null,
-                    isLoading: _isSubmitting,
-                    backgroundColor: colors.activate,
-                  ),
-                  const SizedBox(height: AppDimens.space16),
-                ],
-              ),
-            ),
+            _buildForm(colors),
           ],
         ),
       ),

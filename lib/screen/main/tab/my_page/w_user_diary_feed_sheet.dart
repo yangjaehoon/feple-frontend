@@ -169,8 +169,6 @@ class _DiaryFeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final isEnglish = context.isEnglish;
-    final photoSize = ResponsiveSize(context).w(84);
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       padding: const EdgeInsets.all(14),
@@ -181,23 +179,7 @@ class _DiaryFeedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  diary.displayFestivalTitle(isEnglish),
-                  style: TextStyle(fontSize: AppDimens.fontSizeSm, fontWeight: FontWeight.w700, color: colors.textTitle),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (diary.formattedDate != null)
-                Text(
-                  diary.formattedDate!,
-                  style: TextStyle(fontSize: AppDimens.fontSizeXxs, color: colors.textSecondary),
-                ),
-            ],
-          ),
+          _buildTitleRow(context, colors),
           const SizedBox(height: AppDimens.space8),
           Text(
             diary.content,
@@ -205,24 +187,49 @@ class _DiaryFeedCard extends StatelessWidget {
           ),
           if (diary.photoUrls.isNotEmpty) ...[
             const SizedBox(height: AppDimens.space10),
-            SizedBox(
-              height: photoSize,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: diary.photoUrls.length,
-                separatorBuilder: (_, _) => const SizedBox(width: AppDimens.space8),
-                itemBuilder: (_, i) => ClipRRect(
-                  borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-                  child: AppNetworkImage(
-                    imageUrl: diary.photoUrls[i],
-                    width: photoSize,
-                    height: photoSize,
-                  ),
-                ),
-              ),
-            ),
+            _buildPhotos(context),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildTitleRow(BuildContext context, AbstractThemeColors colors) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            diary.displayFestivalTitle(context.isEnglish),
+            style: TextStyle(fontSize: AppDimens.fontSizeSm, fontWeight: FontWeight.w700, color: colors.textTitle),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (diary.formattedDate != null)
+          Text(
+            diary.formattedDate!,
+            style: TextStyle(fontSize: AppDimens.fontSizeXxs, color: colors.textSecondary),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPhotos(BuildContext context) {
+    final photoSize = ResponsiveSize(context).w(84);
+    return SizedBox(
+      height: photoSize,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: diary.photoUrls.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppDimens.space8),
+        itemBuilder: (_, i) => ClipRRect(
+          borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+          child: AppNetworkImage(
+            imageUrl: diary.photoUrls[i],
+            width: photoSize,
+            height: photoSize,
+          ),
+        ),
       ),
     );
   }

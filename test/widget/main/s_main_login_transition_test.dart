@@ -199,6 +199,32 @@ void main() {
     verify(() => mockNotificationCountable.getUnreadCount()).called(1);
   });
 
+  testWidgets('앱으로 돌아오거나 푸시를 받으면 안 읽은 알림 개수를 다시 조회한다',
+      (tester) async {
+    final userProvider = FakeUserProvider();
+    await _pumpMainScreen(tester, userProvider);
+    // 로그인해도 머물고, 앱 복귀 때 스스로 새로고침하지 않는 탭에서 본다
+    tester
+        .state<MainScreenState>(find.byType(MainScreen))
+        .switchToTab(TabItem.search);
+    await tester.pump();
+    AppEvents.pushReceived.value++;
+    await tester.pump();
+    verifyNever(() => mockNotificationCountable.getUnreadCount());
+
+    userProvider.setUserForTest(AppUser(id: 1, nickname: '테스터'));
+    await tester.pump();
+    clearInteractions(mockNotificationCountable);
+
+    AppEvents.pushReceived.value++;
+    await tester.pump();
+    verify(() => mockNotificationCountable.getUnreadCount()).called(1);
+
+    AppEvents.appResumed.value++;
+    await tester.pump();
+    verify(() => mockNotificationCountable.getUnreadCount()).called(1);
+  });
+
   // 탭은 계속 살아 있어서, 이 신호가 없으면 다른 탭에서 쓴 글이 통계에 반영되지 않는다.
   testWidgets('마이페이지 탭에 들어올 때마다 새로고침 신호를 보낸다', (tester) async {
     await _pumpMainScreen(tester, FakeUserProvider());

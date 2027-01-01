@@ -163,6 +163,24 @@ void main() {
       expect(find.text('perm_settings_open'.tr()), findsOneWidget);
     });
 
+    testWidgets('권한을 아직 묻지 않았으면 설정 대신 권한 창을 띄우고, 허용하면 배너가 사라진다',
+        (tester) async {
+      when(() => mockService.getPreferences()).thenAnswer((_) async => _allEnabled);
+      when(() => mockFcmService.isOsNotificationsOff()).thenAnswer((_) async => true);
+      when(() => mockFcmService.requestPermissionIfUndecided()).thenAnswer((_) async {
+        when(() => mockFcmService.isOsNotificationsOff()).thenAnswer((_) async => false);
+        return true;
+      });
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('perm_settings_open'.tr()));
+      await tester.pumpAndSettle();
+
+      verify(() => mockFcmService.requestPermissionIfUndecided()).called(1);
+      expect(find.text('notif_os_off_desc'.tr()), findsNothing);
+    });
+
     testWidgets('OS 알림이 켜져 있으면 배너를 보여주지 않는다', (tester) async {
       when(() => mockService.getPreferences()).thenAnswer((_) async => _allEnabled);
       when(() => mockFcmService.isOsNotificationsOff()).thenAnswer((_) async => false);

@@ -10,6 +10,7 @@ enum NotificationType {
   songRequestApproved('SONG_REQUEST_APPROVED'),
   songRequestRejected('SONG_REQUEST_REJECTED'),
   artistSuggestionProcessed('ARTIST_SUGGESTION_PROCESSED'),
+  festivalSuggestionProcessed('FESTIVAL_SUGGESTION_PROCESSED'),
   adminBroadcast('ADMIN_BROADCAST'),
   adminPointGranted('ADMIN_POINT_GRANTED');
 
@@ -30,6 +31,7 @@ enum NotificationType {
   // isXxxType들이 자동으로 올바르게 계산됨 (일일이 수정할 필요 없음)
   _NotificationCategory get _category => switch (this) {
         NotificationType.newFestival ||
+        NotificationType.festivalSuggestionProcessed ||
         NotificationType.festivalReminder =>
           _NotificationCategory.festival,
         NotificationType.certApproved ||

@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
 import 'package:feple/injection.dart';
+import 'package:feple/service/fcm_service.dart';
 import 'package:feple/service/festival_cache_service.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:provider/provider.dart';
@@ -380,9 +381,10 @@ class _LanguageItemState extends State<_LanguageItem> {
         );
       }).toList(),
       onSelected: (value) async {
-        if (value == null) return;
+        if (value == null || value == _selected) return;
         setState(() => _selected = value);
         await context.setLocale(value.locale);
+        unawaited(sl<FcmService>().updateLanguage(value.locale.languageCode));
         // 홈 화면 바로가기 라벨은 등록 시점 언어로 고정되므로 새 언어로 다시 등록
         await sl<QuickActionHandler>().register();
       },

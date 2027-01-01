@@ -45,6 +45,16 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
     if (mounted) setState(() => _osNotificationsOff = isOff);
   }
 
+  /// 권한을 아직 묻지 않은 아이폰은 설정 앱에 알림 항목이 없어, 설정을 여는 대신
+  /// 권한 창을 띄운다.
+  Future<void> _turnOnOsNotifications() async {
+    if (await sl<FcmService>().requestPermissionIfUndecided()) {
+      await _checkOsPermission();
+      return;
+    }
+    await AppSettingsNavigator.openNotificationSettings();
+  }
+
   Future<void> _loadPrefs() async {
     setState(() => _hasError = false);
     try {
@@ -156,7 +166,7 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
       child: PermissionOffBanner(
         icon: Icons.notifications_off_rounded,
         message: 'notif_os_off_desc'.tr(),
-        onOpenSettings: AppSettingsNavigator.openNotificationSettings,
+        onOpenSettings: _turnOnOsNotifications,
       ),
     );
   }

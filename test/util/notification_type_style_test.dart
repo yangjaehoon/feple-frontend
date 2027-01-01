@@ -20,6 +20,7 @@ void main() {
       expect(NotificationType.songRequestApproved.iconData, Icons.music_note_rounded);
       expect(NotificationType.songRequestRejected.iconData, Icons.music_off_rounded);
       expect(NotificationType.artistSuggestionProcessed.iconData, Icons.person_add_rounded);
+      expect(NotificationType.festivalSuggestionProcessed.iconData, Icons.event_available_rounded);
       expect(NotificationType.adminBroadcast.iconData, Icons.campaign_rounded);
       expect(NotificationType.adminPointGranted.iconData, Icons.paid_rounded);
     });
@@ -37,6 +38,7 @@ void main() {
       expect(NotificationType.songRequestApproved.iconColor(colors), colors.certRingColor);
       expect(NotificationType.songRequestRejected.iconColor(colors), AppColors.errorRed);
       expect(NotificationType.artistSuggestionProcessed.iconColor(colors), colors.activate);
+      expect(NotificationType.festivalSuggestionProcessed.iconColor(colors), colors.activate);
       expect(NotificationType.postDeletedByAdmin.iconColor(colors), colors.textSecondary);
       expect(NotificationType.adminBroadcast.iconColor(colors), colors.accentColor);
       expect(NotificationType.adminPointGranted.iconColor(colors), colors.certRingColor);

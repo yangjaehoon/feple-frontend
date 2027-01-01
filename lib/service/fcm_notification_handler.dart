@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 
 class FcmNotificationHandler {
   /// 알림 설정 딥링크(`AppSettingsNavigator`)에서도 동일 채널을 가리켜야 해서 공개.
+  /// 앱이 뒤에 있을 때 OS가 직접 띄우는 푸시도 이 채널을 쓰도록 AndroidManifest의
+  /// `default_notification_channel_id`에 같은 값을 둔다 — 바꿀 때 함께 바꿀 것.
   static const channelId = 'feple_high_importance';
   static const _imageDownloadTimeout = Duration(seconds: 5);
 
@@ -29,7 +31,13 @@ class FcmNotificationHandler {
 
     const initSettings = InitializationSettings(
       android: AndroidInitializationSettings('@drawable/ic_notification'),
-      iOS: DarwinInitializationSettings(),
+      // 기본값(true)이면 초기화만 해도 시스템 권한 창이 뜬다 — 권한은 사전 안내에서
+      // 허용을 누른 뒤 FcmService가 요청한다.
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
     );
     await _plugin.initialize(
       settings: initSettings,

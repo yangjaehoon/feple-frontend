@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:feple/network/api_cache_store.dart';
 import 'package:feple/network/dio_client.dart';
@@ -105,13 +106,34 @@ void main() {
   });
 
   group('FcmTokenService.unregister', () {
-    test('JWT가 없으면 아무 요청도 하지 않는다', () async {
+    setUp(() {
+      when(() => messaging.deleteToken()).thenAnswer((_) async {});
+    });
+
+    test('로그인이 만료돼 JWT가 없으면 서버 요청 없이 기기 토큰을 폐기한다', () async {
       storedJwt = null;
 
       await service.unregister();
 
       verifyNever(() => messaging.getToken());
+      verify(() => messaging.deleteToken()).called(1);
       expect(() => server.takeRequest(), throwsException);
+    });
+
+    test('기기 토큰 폐기가 끝나기 전에는 새로 등록하지 않는다', () async {
+      final deletion = Completer<void>();
+      when(() => messaging.deleteToken()).thenAnswer((_) => deletion.future);
+      when(() => messaging.getToken()).thenAnswer((_) async => null);
+      final unregistering = service.unregister();
+      await pumpEventQueue();
+
+      final registering = service.register();
+      await pumpEventQueue();
+      verifyNever(() => messaging.getToken());
+
+      deletion.complete();
+      await Future.wait([unregistering, registering]);
+      verify(() => messaging.getToken()).called(1);
     });
 
     test('JWT가 있으면 현재 토큰으로 서버에서 삭제한다', () async {
@@ -125,6 +147,7 @@ void main() {
       expect(request.uri.path, '/users/device-token');
       expect(request.method, 'DELETE');
       expect(request.body, contains('"token":"fcm-token-3"'));
+      verifyNever(() => messaging.deleteToken());
     });
 
     test('JWT는 있지만 FCM 토큰이 null이면 삭제 요청을 하지 않는다', () async {

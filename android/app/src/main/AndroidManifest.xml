@@ -122,5 +122,10 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_notification"/>
+        <!-- 앱이 뒤에 있거나 꺼져 있을 때 온 푸시가 쓸 채널. 없으면 '기타' 채널로 가서
+             화면 위에 뜨지 않는다. FcmNotificationHandler.channelId와 같아야 한다. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="feple_high_importance"/>
     </application>
 </manifest>

@@ -67,6 +67,7 @@ class _NoticeListScreenState extends State<NoticeListScreen> {
         _list = page.notices;
         _hasNext = page.hasNext;
         _page = 0;
+        _error = null;
         _generation++;
       });
     } catch (e) {

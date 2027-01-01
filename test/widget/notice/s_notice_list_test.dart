@@ -55,6 +55,32 @@ void main() {
     expect(find.text('글 1'), findsOneWidget);
   });
 
+  testWidgets('먼저 시작한 조회가 실패해도 나중 조회가 성공하면 목록을 보여준다', (tester) async {
+    final first = Completer<NoticePage>();
+    final second = Completer<NoticePage>();
+    var callCount = 0;
+    when(() => service.getNotices(page: 0))
+        .thenAnswer((_) => ++callCount == 1 ? first.future : second.future);
+    await tester.pumpWidget(CustomThemeHolder(
+      theme: CustomTheme.light,
+      changeTheme: (_) {},
+      child: const MaterialApp(home: NoticeListScreen()),
+    ));
+    unawaited(tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(callCount, 2);
+
+    first.completeError(Exception('실패'));
+    await tester.pump();
+    second.complete(_page(1, 1));
+    await tester.pumpAndSettle();
+
+    expect(find.text('글 1'), findsOneWidget);
+  });
+
   testWidgets('연결 문제로 상세를 못 열면 연결 오류를 알린다', (tester) async {
     when(() => service.getNotices(page: 0)).thenAnswer((_) async => _page(1, 1));
     when(() => service.getNotice(1)).thenAnswer((_) async => throw DioException(

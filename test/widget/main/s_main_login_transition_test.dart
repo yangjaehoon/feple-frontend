@@ -203,7 +203,11 @@ void main() {
       (tester) async {
     final userProvider = FakeUserProvider();
     await _pumpMainScreen(tester, userProvider);
-    await _switchToBoardTab(tester);
+    // 로그인해도 머물고, 앱 복귀 때 스스로 새로고침하지 않는 탭에서 본다
+    tester
+        .state<MainScreenState>(find.byType(MainScreen))
+        .switchToTab(TabItem.search);
+    await tester.pump();
     AppEvents.pushReceived.value++;
     await tester.pump();
     verifyNever(() => mockNotificationCountable.getUnreadCount());

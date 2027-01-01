@@ -309,7 +309,63 @@ void main() {
     });
   });
 
+  group('NotificationScreen 필터가 켜진 상태', () {
+    Future<void> pumpWithCertFilter(WidgetTester tester) async {
+      when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+          .thenAnswer((_) async => _page([_item(1, title: '알림A')]));
+      await pump(tester);
+      await tester.pump();
+      await tester.tap(find.text('notif_filter_cert'.tr()));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('안 보이는 알림까지 지우는 모두 삭제는 메뉴에 없다', (tester) async {
+      await pumpWithCertFilter(tester);
+
+      await tester.tap(find.byIcon(Icons.settings_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('notif_settings'.tr()), findsOneWidget);
+      expect(find.text('notif_delete_all_confirm'.tr()), findsNothing);
+    });
+
+    testWidgets('모두 읽음은 다른 종류까지 바뀐 것을 알린다', (tester) async {
+      when(() => mockService.markAllRead()).thenAnswer((_) async {});
+      await pumpWithCertFilter(tester);
+
+      await tester.tap(find.widgetWithIcon(IconButton, Icons.done_all_rounded));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('notif_mark_all_read_done'.tr()), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+    });
+  });
+
   group('NotificationScreen 알림 탭', () {
+    testWidgets('읽음 처리 응답이 늦어도 바로 로딩을 보여주고, 다시 눌러도 한 번만 조회한다',
+        (tester) async {
+      when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+          .thenAnswer((_) async => _page([_item(1, referenceId: 100)]));
+      when(() => mockService.markRead(1))
+          .thenAnswer((_) => Completer<void>().future);
+      when(() => mockPostService.fetchPost(100))
+          .thenAnswer((_) => Completer<Post>().future);
+      await pump(tester);
+      await tester.pump();
+
+      await tester.tap(find.byType(NotificationCard));
+      await tester.pump();
+      expect(
+        tester.widget<NotificationCard>(find.byType(NotificationCard)).isLoading,
+        true,
+      );
+      await tester.tap(find.byType(NotificationCard));
+      await tester.pump();
+
+      verify(() => mockPostService.fetchPost(100)).called(1);
+    });
+
     testWidgets('댓글형 알림을 탭하면 읽음 처리되고 상세 조회를 시도한다', (tester) async {
       when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
           .thenAnswer((_) async => _page([

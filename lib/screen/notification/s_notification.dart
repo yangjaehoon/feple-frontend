@@ -11,7 +11,9 @@ import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
 import 'package:feple/common/util/navigate_after_fetch.dart';
 import 'package:feple/common/util/popup_menu_item_builder.dart';
+import 'package:feple/injection.dart';
 import 'package:feple/model/notification_model.dart';
+import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/screen/notification/notification_destination.dart';
 import 'package:feple/screen/notification/notification_time_style.dart';
 import 'package:feple/screen/notification/notification_notifier.dart';
@@ -95,8 +97,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   Future<void> _onTap(NotificationModel item) async {
     if (_navigatingId != null) return;
-    await _notifier.markRead(item);
-    if (!mounted) return;
+    // 응답을 기다리면 그동안 아무 표시가 없고, 다시 눌러 화면이 두 번 열릴 수 있다
+    unawaited(_markRead(item));
     await navigateAfterFetch<Widget?>(
       context,
       fetch: () =>
@@ -107,8 +109,27 @@ class _NotificationScreenState extends State<NotificationScreen> {
     );
   }
 
+  Future<void> _markRead(NotificationModel item) async {
+    await _notifier.markRead(item);
+    // 처리되기 전에 알림함을 나갔으면 앱바가 이미 옛 개수를 조회했을 수 있다
+    if (!mounted) {
+      unawaited(sl<NotificationCountNotifier>().load(force: true));
+    }
+  }
+
   void _setNavigatingId(bool loading, int id) {
     if (mounted) setState(() => _navigatingId = loading ? id : null);
+  }
+
+  Future<void> _onMarkAllRead() async {
+    final success = await _notifier.markAllRead();
+    if (!mounted || _notifier.hasUndoableDelete) return;
+    if (!success) {
+      context.showErrorSnackbar('save_failed'.tr());
+    } else if (_notifier.filter != NotificationFilter.all) {
+      // 지금 안 보이는 종류까지 함께 바뀐 것을 알린다
+      context.showSuccessSnackbar('notif_mark_all_read_done'.tr());
+    }
   }
 
   Future<void> _onDeleteAll() async {
@@ -163,7 +184,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
         label: 'notif_settings'.tr(),
         colors: colors,
       ),
-      if (_notifier.items.isNotEmpty) ...[
+      // 서버는 필터와 상관없이 모두 지운다 — 안 보이는 알림까지 모르고 지우지
+      // 않도록 전체를 보고 있을 때만 보여준다
+      if (_notifier.filter == NotificationFilter.all &&
+          _notifier.items.isNotEmpty) ...[
         const PopupMenuDivider(height: 1),
         buildPopupMenuItem(
           value: 'delete_all',
@@ -279,7 +303,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     ? colors.activate
                     : colors.textSecondary.withValues(alpha: 0.3),
               ),
-              onPressed: _notifier.hasUnread ? _notifier.markAllRead : null,
+              onPressed: _notifier.hasUnread ? _onMarkAllRead : null,
             ),
             PopupMenuButton<String>(
               tooltip: 'notif_settings'.tr(),

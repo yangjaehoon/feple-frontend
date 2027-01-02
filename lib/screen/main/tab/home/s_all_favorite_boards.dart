@@ -38,9 +38,13 @@ class _AllFavoriteBoardsScreenState extends State<AllFavoriteBoardsScreen>
   List<FavoriteBoard> get _selectedBoards =>
       widget.allBoards.resolveOrdered(_orderedSelectedIds);
 
+  bool get _showTypeChips =>
+      _selectedBoards.map((b) => b.type).toSet().length > 1;
+
   List<FavoriteBoard> get _filteredBoards {
     final boards = _selectedBoards;
-    if (_selectedType == null) return boards;
+    // 한 종류만 남으면 칩이 사라져 필터를 풀 방법이 없으므로 필터도 적용하지 않는다
+    if (_selectedType == null || !_showTypeChips) return boards;
     return boards.where((b) => b.type == _selectedType).toList();
   }
 
@@ -75,9 +79,6 @@ class _AllFavoriteBoardsScreenState extends State<AllFavoriteBoardsScreen>
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final boards = _selectedBoards;
-    final hasArtist = boards.any((b) => b.type == FavoriteBoardType.artist);
-    final hasFestival = boards.any((b) => b.type == FavoriteBoardType.festival);
-    final showChips = hasArtist && hasFestival;
 
     return Scaffold(
       backgroundColor: colors.backgroundMain,
@@ -101,7 +102,7 @@ class _AllFavoriteBoardsScreenState extends State<AllFavoriteBoardsScreen>
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (showChips) _buildTypeChips(),
+                if (_showTypeChips) _buildTypeChips(),
                 Expanded(child: _buildGrid(colors)),
               ],
             ),
@@ -125,11 +126,6 @@ class _AllFavoriteBoardsScreenState extends State<AllFavoriteBoardsScreen>
 
   Widget _buildGrid(AbstractThemeColors colors) {
     final boards = _filteredBoards;
-    if (boards.isEmpty) {
-      return Center(
-        child: EmptyState(icon: Icons.forum_rounded, title: 'select_boards_prompt'.tr()),
-      );
-    }
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: boards.length,

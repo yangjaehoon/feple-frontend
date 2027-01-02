@@ -10,6 +10,7 @@ import 'package:feple/model/favorite_board.dart';
 import 'package:feple/screen/main/tab/home/favorite_board_navigation.dart';
 import 'package:feple/screen/main/tab/home/favorite_boards_prefs_manager.dart';
 import 'package:feple/common/util/app_route.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -28,7 +29,8 @@ class FavoriteBoardsSection extends StatefulWidget {
   State<FavoriteBoardsSection> createState() => _FavoriteBoardsSectionState();
 }
 
-class _FavoriteBoardsSectionState extends State<FavoriteBoardsSection> {
+class _FavoriteBoardsSectionState extends State<FavoriteBoardsSection>
+    with NavigationGuard {
   List<String> _orderedSelectedIds = [];
   bool _prefsLoaded = false;
   late final FavoriteBoardsPrefsManager _prefs;
@@ -87,16 +89,18 @@ class _FavoriteBoardsSectionState extends State<FavoriteBoardsSection> {
   // 이미 자체적으로 _openAllBoards()를 호출하던 기존 구조라 CTA도 그 패턴을
   // 그대로 따른다 — 이 파일 안에서의 일관성을 우선함.
   void _openAllBoards() {
-    Navigator.push(
-      context,
-      SlideRoute(
-        builder: (_) => AllFavoriteBoardsScreen(
-          allBoards: widget.allBoards,
-          orderedSelectedIds: _orderedSelectedIds,
-          onSave: (newIds) {
-            setState(() => _orderedSelectedIds = newIds);
-            _savePrefs(newIds);
-          },
+    guardedNavigate(
+      () => Navigator.push(
+        context,
+        SlideRoute(
+          builder: (_) => AllFavoriteBoardsScreen(
+            allBoards: widget.allBoards,
+            orderedSelectedIds: _orderedSelectedIds,
+            onSave: (newIds) {
+              setState(() => _orderedSelectedIds = newIds);
+              _savePrefs(newIds);
+            },
+          ),
         ),
       ),
     );

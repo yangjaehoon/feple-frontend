@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
 import 'package:feple/common/data/preference/prefs.dart';
 import 'package:feple/injection.dart';
@@ -17,6 +21,11 @@ class MockCachePrefetchService extends Mock implements CachePrefetchService {}
 
 FollowedArtist _artist({int id = 1, String name = '아티스트'}) =>
     FollowedArtist(id: id, name: name);
+
+DioException _offline() => DioException(
+      requestOptions: RequestOptions(path: '/users/1/following'),
+      type: DioExceptionType.connectionError,
+    );
 
 FestivalModel _festival({int id = 1, String title = '축제', bool ended = false}) {
   final now = DateTime.now();
@@ -260,6 +269,163 @@ void main() {
 
       expect(notifier.artists?.first.name, '갱신아티스트');
       expect(notified, true);
+    });
+  });
+
+  group('HomeStateNotifier 오류 표시', () {
+    test('재시도를 시작하면 결과를 기다리는 동안 이전 오류가 남지 않는다', () async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenThrow(Exception('오류'));
+      when(() => mockUserService.fetchLikedFestivals(1)).thenThrow(Exception('오류'));
+      await notifier.init(1);
+      expect(notifier.error, isNotNull);
+
+      final pending = Completer<List<FollowedArtist>>();
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) => pending.future);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => []);
+      final retry = notifier.retry();
+
+      expect(notifier.error, isNull);
+
+      pending.complete([]);
+      await retry;
+    });
+
+    test('오프라인이면 연결 오류로 구분할 수 있는 원본 예외를 남긴다', () async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => throw _offline());
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => throw _offline());
+
+      await notifier.init(1);
+
+      expect(notifier.error, isA<DioException>());
+    });
+
+    test('표시 중인 데이터가 있을 때 당겨서 새로고침이 오프라인으로 실패하면 연결 오류를 알린다', () async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => [_artist()]);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => [_festival()]);
+      await notifier.init(1);
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => throw _offline());
+
+      await notifier.refresh(force: true);
+
+      expect(notifier.refreshError, 'connection_error'.tr());
+      expect(notifier.hasError, false);
+    });
+
+    test('첫 로딩 실패 뒤 두 목록을 각각 받으면 오류가 사라지고 게시판이 채워진다', () async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenThrow(Exception('오류'));
+      when(() => mockUserService.fetchLikedFestivals(1)).thenThrow(Exception('오류'));
+      await notifier.init(1);
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => [_artist()]);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => [_festival()]);
+
+      await notifier.refreshArtists();
+      expect(notifier.artists, hasLength(1));
+      expect(notifier.boards, isNull, reason: '한쪽만으로 게시판을 만들지 않는다');
+
+      await notifier.refreshFestivals();
+      expect(notifier.error, isNull);
+      expect(notifier.boards, hasLength(2));
+    });
+  });
+
+  group('HomeStateNotifier 최신 목록 유지', () {
+    setUp(() {
+      when(() => mockUserService.fetchFollowingArtists(1))
+          .thenAnswer((_) async => [_artist(id: 1)]);
+      when(() => mockUserService.fetchLikedFestivals(1))
+          .thenAnswer((_) async => [_festival(id: 1)]);
+    });
+
+    test('팔로우·찜 뒤 갱신한 목록을 스냅샷에도 저장한다', () async {
+      await notifier.init(1);
+      final artists = [_artist(id: 1), _artist(id: 2)];
+      final festivals = [_festival(id: 1), _festival(id: 2)];
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => artists);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => festivals);
+
+      await notifier.refreshArtists();
+      await notifier.refreshFestivals();
+
+      verify(() => mockCacheService.saveHomeArtists(1, artists)).called(1);
+      verify(() => mockCacheService.saveHomeFestivals(1, festivals)).called(1);
+    });
+
+    test('이미 표시 중이면 새로고침이 옛 스냅샷으로 되돌리지 않는다', () async {
+      await notifier.init(1);
+      when(() => mockCacheService.loadHomeArtists(1)).thenAnswer((_) async => [_artist(id: 99)]);
+      when(() => mockCacheService.loadHomeFestivals(1)).thenAnswer((_) async => []);
+      final shown = <int>[];
+      notifier.addListener(() => shown.add(notifier.artists!.first.id));
+
+      await notifier.refresh(force: true);
+
+      expect(shown, isNotEmpty);
+      expect(shown, everyElement(1));
+    });
+
+    test('팔로우 전에 출발한 조회가 늦게 와도 방금 추가한 아티스트를 지우지 않는다', () async {
+      await notifier.init(1);
+      final old = Completer<List<FollowedArtist>>();
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) => old.future);
+      final refresh = notifier.refresh(force: true);
+      await pumpEventQueue();
+
+      when(() => mockUserService.fetchFollowingArtists(1))
+          .thenAnswer((_) async => [_artist(id: 1), _artist(id: 2)]);
+      await notifier.refreshArtists();
+      old.complete([_artist(id: 1)]);
+      await refresh;
+
+      expect(notifier.artists!.map((a) => a.id), [1, 2]);
+      expect(notifier.boards, hasLength(3));
+    });
+
+    test('강제 새로고침 중에는 앱 복귀 자동 갱신이 끼어들지 않는다', () async {
+      // 첫 로딩이 실패한 상태 — 자동 갱신이 생략되지 않는 조건
+      when(() => mockUserService.fetchLikedFestivals(1)).thenThrow(Exception('오류'));
+      await notifier.init(1);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => [_festival()]);
+      final fresh = Completer<List<FollowedArtist>>();
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) => fresh.future);
+      final pulled = notifier.refresh(force: true);
+      await pumpEventQueue();
+
+      when(() => mockUserService.fetchFollowingArtists(1))
+          .thenAnswer((_) async => [_artist(id: 1, name: '옛캐시')]);
+      await notifier.refresh();
+      fresh.complete([_artist(id: 2, name: '서버최신')]);
+      await pulled;
+
+      expect(notifier.artists!.single.name, '서버최신');
+    });
+
+    test('재시도해도 이미 표시 중인 목록은 지우지 않는다', () async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenThrow(Exception('오류'));
+      await notifier.init(1);
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => [_artist()]);
+      await notifier.refreshArtists();
+      when(() => mockUserService.fetchLikedFestivals(1)).thenThrow(Exception('오류'));
+
+      await notifier.retry();
+
+      expect(notifier.artists, hasLength(1));
+      expect(notifier.festivals, isNull);
+      expect(notifier.error, isNotNull);
+    });
+
+    test('나중 조회가 실패하면 먼저 출발한 응답을 반영한다', () async {
+      await notifier.init(1);
+      final old = Completer<List<FollowedArtist>>();
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) => old.future);
+      final refresh = notifier.refresh(force: true);
+      await pumpEventQueue();
+
+      when(() => mockUserService.fetchFollowingArtists(1)).thenThrow(Exception('오류'));
+      await notifier.refreshArtists();
+      old.complete([_artist(id: 7)]);
+      await refresh;
+
+      expect(notifier.artists!.single.id, 7);
     });
   });
 

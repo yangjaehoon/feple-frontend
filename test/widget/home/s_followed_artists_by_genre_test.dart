@@ -111,6 +111,36 @@ void main() {
     });
   });
 
+  testWidgets('장르 칩은 번역된 이름을 보여준다', (tester) async {
+    await _pump(tester, artists: [_artist(genre: 'Hip-hop')]);
+
+    expect(find.text('genre_hip_hop'.tr()), findsOneWidget);
+    expect(find.text('Hip-hop'), findsNothing);
+  });
+
+  group('FollowedArtistsByGenreScreen 목록 갱신', () {
+    testWidgets('고른 장르의 아티스트가 모두 빠지면 필터를 풀고 나머지를 보여준다', (tester) async {
+      final pop = _artist(id: 1, name: '케이팝가수', genre: 'KPOP');
+      await _pump(tester, artists: [pop, _artist(id: 2, name: '락밴드', genre: 'ROCK')]);
+      await tester.tap(find.text('ROCK'));
+      await tester.pumpAndSettle();
+
+      await _pump(tester, artists: [pop]);
+
+      expect(find.text('락밴드'), findsNothing);
+      expect(find.text('ROCK'), findsNothing);
+      expect(find.text('케이팝가수'), findsOneWidget);
+    });
+
+    testWidgets('모두 빠지면 빈 상태 안내를 보여준다', (tester) async {
+      await _pump(tester, artists: [_artist()]);
+
+      await _pump(tester, artists: const []);
+
+      expect(find.text('no_followed_artists'.tr()), findsOneWidget);
+    });
+  });
+
   group('FollowedArtistsByGenreScreen 순서 변경', () {
     testWidgets('설정 아이콘을 탭하면 순서 변경 시트가 열린다', (tester) async {
       await _pump(

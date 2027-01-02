@@ -24,7 +24,8 @@ class FavoriteBoardsPrefsManager {
         ? allBoardIds.where((id) => !knownIds.contains(id)).toList()
         : <String>[];
 
-    if (saved != null && saved.isNotEmpty) {
+    // 빈 목록도 저장된 선택이다 — 모두 해제한 상태를 "저장값 없음"으로 보면 안 된다
+    if (saved != null) {
       final savedValid = saved.where(validIds.contains).toList();
       return [...savedValid, ...trulyNewIds];
     } else if (savedOrder != null && savedOrder.isNotEmpty) {

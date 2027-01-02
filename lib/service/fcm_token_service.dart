@@ -38,6 +38,9 @@ class FcmTokenService {
         'token': token,
         'platform': Platform.isIOS ? 'ios' : 'android',
         'language': language,
+        // 이 앱은 알림을 읽으면 아이콘 숫자를 스스로 맞춘다(`AppBadge`). 서버는 이 값을
+        // 보낸 iOS 기기에만 푸시로 숫자를 보낸다 — 못 지우는 옛 버전에는 숫자가 남는다.
+        'supportsBadge': true,
       });
       debugPrint('[FCM] 토큰 서버 등록 완료');
     } catch (e, st) {

@@ -1,8 +1,8 @@
 import 'dart:async';
 
+import 'package:feple/auth/token_store.dart';
 import 'package:feple/common/safe_change_notifier.dart';
 import 'package:feple/common/util/app_badge.dart';
-import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/service/notification_countable.dart';
 import 'package:flutter/foundation.dart';
@@ -41,8 +41,7 @@ class NotificationCountNotifier extends SafeChangeNotifier {
     final pending = _inFlight;
     if (pending != null) return pending;
 
-    // 2분간 저장되는 응답을 받으면 방금 온 알림이 빠진다
-    final future = force ? withForcedRefresh(_load) : _load();
+    final future = _load();
     _inFlight = future;
     // 버려진 요청이 뒤늦게 끝나면서 그 뒤에 시작된 요청을 지우지 않도록,
     // 아직 자기 자신이 최신일 때만 비운다.
@@ -63,6 +62,23 @@ class NotificationCountNotifier extends SafeChangeNotifier {
     } catch (e) {
       debugPrint('[NotificationCount] 로드 실패: $e');
     }
+  }
+
+  /// 로그인하지 않은 기기에 남은 이전 계정의 아이콘 숫자를 지운다. 게스트는 개수를 조회하지
+  /// 않아, 로그아웃 때 서버 등록을 지우지 못했으면 푸시가 붙인 숫자가 계속 남는다.
+  ///
+  /// 로그인 여부는 저장된 토큰으로 판단한다 — 시작 직후나 프로필 조회 실패 때는 로그인한
+  /// 사람도 유저 정보가 비어 있는데, 이때 지우면 안 읽은 알림이 있는데도 숫자가 사라진다.
+  Future<void> clearIfSignedOut() async {
+    final generation = _generation;
+    try {
+      if (await TokenStore.readAccessToken() != null) return;
+    } catch (e) {
+      debugPrint('[NotificationCount] 로그인 여부 확인 실패: $e');
+      return;
+    }
+    // 확인하는 사이 로그인해 조회가 시작됐으면 그 결과를 버리지 않는다
+    if (generation == _generation) clear();
   }
 
   void clear() {

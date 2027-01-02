@@ -16,8 +16,10 @@ import 'package:feple/screen/main/tab/community_board/f_community_board.dart';
 import 'package:feple/screen/main/tab/home/f_home.dart';
 import 'package:feple/screen/main/tab/search/f_search.dart';
 import 'package:feple/screen/main/tab/tab_item.dart';
+import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
@@ -197,6 +199,24 @@ void main() {
     // 이걸 빠뜨리면 알림함에 들어갔다 나오기 전까지 벨 배지와 앱 아이콘
     // 배지가 0으로 남는다.
     verify(() => mockNotificationCountable.getUnreadCount()).called(1);
+  });
+
+  testWidgets('게스트로 앱에 돌아오면 이전 계정의 알림 숫자를 지운다', (tester) async {
+    // 저장된 로그인 토큰이 없는 기기
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+      (_) async => null,
+    );
+    await _pumpMainScreen(tester, FakeUserProvider());
+    when(() => mockNotificationCountable.getUnreadCount())
+        .thenAnswer((_) async => 4);
+    await sl<NotificationCountNotifier>().load();
+    expect(sl<NotificationCountNotifier>().count, 4);
+
+    AppEvents.appResumed.value++;
+    await tester.pump();
+
+    expect(sl<NotificationCountNotifier>().count, 0);
   });
 
   testWidgets('앱으로 돌아오거나 푸시를 받으면 안 읽은 알림 개수를 다시 조회한다',

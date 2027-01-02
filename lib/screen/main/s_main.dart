@@ -124,8 +124,12 @@ class MainScreenState extends State<MainScreen>
 
   /// 앱이 뒤에 있는 동안 온 알림과 방금 받은 푸시를 벨·앱 아이콘 숫자에 반영한다.
   void _refreshUnreadCount() {
-    if (_userProvider?.user == null) return;
-    unawaited(sl<NotificationCountNotifier>().load(force: true));
+    final countNotifier = sl<NotificationCountNotifier>();
+    if (_userProvider?.user == null) {
+      unawaited(countNotifier.clearIfSignedOut());
+      return;
+    }
+    unawaited(countNotifier.load(force: true));
   }
 
   void _applyLogoutTransition() {

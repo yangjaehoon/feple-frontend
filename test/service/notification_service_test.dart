@@ -113,6 +113,15 @@ void main() {
       expect(await service.getUnreadCount(), 7);
     });
 
+    test('getUnreadCount는 저장된 옛 개수 대신 항상 서버에 묻는다', () async {
+      const headers = {'Content-Type': 'application/json'};
+      server.enqueue(body: '{"count":1}', headers: headers);
+      server.enqueue(body: '{"count":2}', headers: headers);
+
+      expect(await service.getUnreadCount(), 1);
+      expect(await service.getUnreadCount(), 2);
+    });
+
     test('getUnreadCount returns 0 when count is null', () async {
       server.enqueue(
         body: '{}',

@@ -66,7 +66,7 @@ void main() {
     test('like는 아직 찜하지 않았으면 찜한다', () async {
       final before = server.requestCount;
       server.enqueue(body: 'false', headers: {'Content-Type': 'application/json'});
-      server.enqueue(httpCode: 200);
+      server.enqueue(body: 'true', headers: {'Content-Type': 'application/json'});
 
       await service.like(1);
 
@@ -74,14 +74,30 @@ void main() {
     });
 
     test('like는 이미 찜했으면 토글하지 않는다 - 저장된 옛 응답은 믿지 않는다', () async {
-      await ApiCacheStore.put(
-          '${DioClient.dio.options.baseUrl}/festivals/1/liked', false);
+      final baseUrl = DioClient.dio.options.baseUrl;
+      await ApiCacheStore.put('$baseUrl/festivals/1/liked', false);
+      await ApiCacheStore.put('$baseUrl/users/1/liked-festivals', []);
       final before = server.requestCount;
       server.enqueue(body: 'true', headers: {'Content-Type': 'application/json'});
 
       await service.like(1);
 
       expect(server.requestCount - before, 1);
+      // 찜하기 전에 저장된 목록이 남으면 홈에 방금 찜한 항목이 빠진다
+      expect(ApiCacheStore.getSync('$baseUrl/festivals/1/liked'), isNull);
+      expect(ApiCacheStore.getSync('$baseUrl/users/1/liked-festivals'), isNull);
+    });
+
+    test('like가 기존 찜을 취소해 버렸으면 다시 찜한다', () async {
+      final before = server.requestCount;
+      const json = {'Content-Type': 'application/json'};
+      server.enqueue(body: 'false', headers: json); // 만료된 토큰이라 비회원 응답
+      server.enqueue(body: 'false', headers: json); // 토글 결과: 찜이 취소됨
+      server.enqueue(body: 'true', headers: json);
+
+      await service.like(1);
+
+      expect(server.requestCount - before, 3);
     });
 
     test('toggleLike completes normally', () async {

@@ -18,7 +18,16 @@ class FestivalInteractionService {
       '/festivals/$festivalId/liked',
       options: Options(extra: const {skipCacheExtraKey: true}),
     );
-    if (!alreadyLiked) await toggleLike(festivalId);
+    if (alreadyLiked) {
+      // 응답을 못 받은 앞선 찜이 서버에는 반영된 경우 — 그때 못 지운 캐시를 지워야
+      // 홈과 상세에 보인다.
+      await ApiCacheStore.invalidateFor('/festivals/$festivalId/like');
+      return;
+    }
+    final response = await DioClient.dio.post('/festivals/$festivalId/like');
+    // 액세스 토큰이 만료된 채 확인하면 서버는 비회원으로 보고 "찜 안 함"이라 답한다.
+    // 찜하는 요청은 토큰을 갱신해 나가므로 기존 찜이 취소될 수 있어, 그랬다면 되돌린다.
+    if (response.data == false) await toggleLike(festivalId);
   }
 
   Future<bool> isAttending(int festivalId) =>

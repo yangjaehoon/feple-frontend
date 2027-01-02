@@ -1,6 +1,7 @@
 import UIKit
 import Flutter
 import GoogleMaps
+import firebase_messaging
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -11,6 +12,9 @@ import GoogleMaps
     if let apiKey = Bundle.main.object(forInfoDictionaryKey: "GMSApiKey") as? String, !apiKey.isEmpty {
       GMSServices.provideAPIKey(apiKey)
     }
+    // 플러그인은 이 메서드가 끝난 뒤에 등록된다. 알림 수신 객체는 그 전에 정해져 있어야, 꺼진 앱을
+    // 푸시를 눌러 열 때 그 알림이 전달된다.
+    FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

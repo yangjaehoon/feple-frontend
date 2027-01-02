@@ -657,6 +657,8 @@
   "onboarding_festival_pick_load_failed": "Failed to load festivals",
   "onboarding_festival_pick_selected": "{} selected",
   "onboarding_festival_like_failed": "Failed to like the festival. Please try again",
+  "onboarding_already_liked": "Liked",
+  "onboarding_already_following": "Following",
   "onboarding_replay": "Replay Onboarding",
   "perm_notif_title": "Stay in the loop",
   "perm_notif_desc": "Get notified about new festivals from artists you follow,\ncertification results, and replies.",

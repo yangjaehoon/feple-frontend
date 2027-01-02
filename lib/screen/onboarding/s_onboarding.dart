@@ -36,6 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _pageController = PageController();
   int _currentPage = 0;
   bool _showArtistPick = false;
+  bool _isFinishing = false;
   bool _showFestivalPick = false;
   List<FestivalPreview> _festivals = const [];
 
@@ -87,6 +88,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _finish() async {
+    // 저장을 기다리는 동안 건너뛰기를 또 누르면 완료 처리가 두 번 된다
+    if (_isFinishing) return;
+    _isFinishing = true;
     // 온보딩에서 좋아요/팔로우한 내용이 홈 첫 진입에 바로 반영되도록 다음 홈
     // 로드를 강제 새로고침으로 표시한다 (온보딩 중에는 홈이 없어 like/follow
     // 이벤트를 못 들음). clearHome은 그 플래그가 소비되기 전에 홈이 낡은
@@ -98,8 +102,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } catch (e) {
       debugPrint('[Onboarding] home cache reset failed: $e');
     }
-    await Prefs.onboardingCompletedFor(widget.userId).set(true);
-    widget.onComplete();
+    try {
+      await Prefs.onboardingCompletedFor(widget.userId).set(true);
+      if (mounted) widget.onComplete();
+    } finally {
+      _isFinishing = false;
+    }
   }
 
   // 다가오는 페스티벌을 미리 받아 개수를 확인한다 — 여기서 받아온 목록을

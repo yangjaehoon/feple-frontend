@@ -63,6 +63,27 @@ void main() {
       expect(await service.isAttending(1), false);
     });
 
+    test('like는 아직 찜하지 않았으면 찜한다', () async {
+      final before = server.requestCount;
+      server.enqueue(body: 'false', headers: {'Content-Type': 'application/json'});
+      server.enqueue(httpCode: 200);
+
+      await service.like(1);
+
+      expect(server.requestCount - before, 2);
+    });
+
+    test('like는 이미 찜했으면 토글하지 않는다 - 저장된 옛 응답은 믿지 않는다', () async {
+      await ApiCacheStore.put(
+          '${DioClient.dio.options.baseUrl}/festivals/1/liked', false);
+      final before = server.requestCount;
+      server.enqueue(body: 'true', headers: {'Content-Type': 'application/json'});
+
+      await service.like(1);
+
+      expect(server.requestCount - before, 1);
+    });
+
     test('toggleLike completes normally', () async {
       server.enqueue(httpCode: 200);
 

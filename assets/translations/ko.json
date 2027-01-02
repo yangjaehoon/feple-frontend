@@ -657,6 +657,8 @@
   "onboarding_festival_pick_load_failed": "페스티벌을 불러오지 못했습니다",
   "onboarding_festival_pick_selected": "{}개 선택됨",
   "onboarding_festival_like_failed": "페스티벌 관심 등록에 실패했습니다. 다시 시도해주세요",
+  "onboarding_already_liked": "찜한 페스티벌",
+  "onboarding_already_following": "팔로우 중",
   "onboarding_replay": "온보딩 다시 보기",
   "perm_notif_title": "알림을 받아보세요",
   "perm_notif_desc": "팔로우한 아티스트의 새 페스티벌 소식, 인증 결과, 답글 등\n중요한 업데이트를 놓치지 마세요.",

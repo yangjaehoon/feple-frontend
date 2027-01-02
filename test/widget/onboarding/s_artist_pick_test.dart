@@ -1,18 +1,22 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
+import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/onboarding/s_artist_pick.dart';
 import 'package:feple/service/artist_follow_service.dart';
 import 'package:feple/service/artist_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockArtistService extends Mock implements ArtistService {}
 class MockArtistFollowService extends Mock implements ArtistFollowService {}
+class MockUserProvider extends Mock implements UserProvider {}
 
 Artist _artist({int id = 1, String name = '아티스트', String genre = 'KPOP'}) =>
     Artist(id: id, name: name, genre: genre, profileImageUrl: '', followerCount: 0);
@@ -22,6 +26,7 @@ Future<void> _pump(
   WidgetTester tester, {
   Future<void> Function(bool didFollow)? onComplete,
   int? progressDotIndex,
+  Locale locale = const Locale('ko'),
 }) async {
   SharedPreferences.setMockInitialValues({});
   await EasyLocalization.ensureInitialized();
@@ -30,14 +35,19 @@ Future<void> _pump(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
+  final userProvider = MockUserProvider();
+  when(() => userProvider.currentUserId).thenReturn(1);
+
   await tester.pumpWidget(
     EasyLocalization(
       supportedLocales: const [Locale('ko'), Locale('en')],
-      startLocale: const Locale('ko'),
+      startLocale: locale,
       fallbackLocale: const Locale('ko'),
       path: 'assets/translations',
       useOnlyLangCode: true,
-      child: CustomThemeHolder(
+      child: ChangeNotifierProvider<UserProvider>.value(
+        value: userProvider,
+        child: CustomThemeHolder(
         theme: CustomTheme.light,
         changeTheme: (_) {},
         child: MaterialApp(
@@ -46,6 +56,7 @@ Future<void> _pump(
             progressDotIndex: progressDotIndex,
           ),
         ),
+      ),
       ),
     ),
   );
@@ -66,6 +77,7 @@ void main() {
     sl.registerSingleton<ArtistService>(mockArtistService);
     if (sl.isRegistered<ArtistFollowService>()) sl.unregister<ArtistFollowService>();
     sl.registerSingleton<ArtistFollowService>(mockFollowService);
+    when(() => mockFollowService.fetchFollowingIds(any())).thenAnswer((_) async => {});
   });
 
   tearDown(() {
@@ -130,6 +142,57 @@ void main() {
 
       verifyNever(() => mockFollowService.follow(any()));
       expect(didFollowArg, isFalse);
+    });
+
+    testWidgets('이미 팔로우한 아티스트는 표시하고 고를 수 없다', (tester) async {
+      when(() => mockArtistService.fetchArtists())
+          .thenAnswer((_) async => [_artist(id: 7, name: '아이유')]);
+      when(() => mockFollowService.fetchFollowingIds(1)).thenAnswer((_) async => {7});
+
+      await _pump(tester);
+      await tester.tap(find.text('아이유'));
+      await tester.pump();
+
+      expect(find.text('onboarding_already_following'.tr()), findsOneWidget);
+      expect(find.text('onboarding_pick_skip'.tr()), findsOneWidget);
+    });
+
+    testWidgets('일부만 성공해도 팔로우 변경을 알린다', (tester) async {
+      when(() => mockArtistService.fetchArtists()).thenAnswer(
+          (_) async => [_artist(id: 1, name: '성공'), _artist(id: 2, name: '실패')]);
+      when(() => mockFollowService.follow(1)).thenAnswer((_) async {});
+      when(() => mockFollowService.follow(2)).thenThrow(Exception('네트워크 오류'));
+      final eventsBefore = AppEvents.artistFollowChanged.value;
+
+      await _pump(tester);
+      await tester.tap(find.text('성공'));
+      await tester.pump();
+      await tester.tap(find.text('실패'));
+      await tester.pump();
+      await tester.tap(find.text('onboarding_start'.tr()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(AppEvents.artistFollowChanged.value, eventsBefore + 1);
+      expect(find.text('onboarding_pick_selected'.tr(args: ['1'])), findsOneWidget);
+    });
+
+    testWidgets('영어에서는 영어 이름을 보여준다', (tester) async {
+      when(() => mockArtistService.fetchArtists()).thenAnswer((_) async => [
+            Artist(
+              id: 1,
+              name: '아이유',
+              nameEn: 'IU',
+              genre: 'KPOP',
+              profileImageUrl: '',
+              followerCount: 0,
+            ),
+          ]);
+
+      await _pump(tester, locale: const Locale('en'));
+
+      expect(find.text('IU'), findsOneWidget);
+      expect(find.text('아이유'), findsNothing);
     });
   });
 }

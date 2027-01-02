@@ -3,6 +3,7 @@ import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/widget/w_selectable_chip.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/util/future_refreshable.dart';
 import 'package:feple/common/widget/w_async_content_builder.dart';
 import 'package:feple/common/widget/w_error_state.dart';
@@ -11,7 +12,9 @@ import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/screen/main/tab/search/artist_genre_style.dart';
+import 'package:feple/screen/onboarding/pick_submission.dart';
 import 'package:feple/screen/onboarding/w_onboarding_progress_dots.dart';
+import 'package:feple/screen/onboarding/w_pick_added_badge.dart';
 import 'package:feple/service/artist_follow_service.dart';
 import 'package:feple/service/artist_service.dart';
 import 'package:feple/common/util/responsive_size.dart';
@@ -42,38 +45,36 @@ class ArtistPickScreen extends StatefulWidget {
 }
 
 class _ArtistPickScreenState extends State<ArtistPickScreen>
-    with FutureRefreshable<List<Artist>, ArtistPickScreen> {
-  final Set<int> _selectedIds = {};
-  bool _isSubmitting = false;
+    with
+        FutureRefreshable<List<Artist>, ArtistPickScreen>,
+        PickSubmission<ArtistPickScreen> {
   String? _selectedGenre;
 
   @override
   Future<List<Artist>> fetchData() => sl<ArtistService>().fetchArtists();
 
-  Future<void> _submit() async {
-    if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
-    final targets = _selectedIds.toList();
-    try {
-      await Future.wait(
-        targets.map((id) => sl<ArtistFollowService>().follow(id)),
+  // 팔로우 목록은 다른 기기에서도 바뀌므로 저장된 응답이 아니라 서버 기준으로 읽는다.
+  @override
+  Future<Set<int>> fetchAddedIds(int userId) => withForcedRefresh(
+        () => sl<ArtistFollowService>().fetchFollowingIds(userId),
       );
-      if (targets.isNotEmpty) AppEvents.artistFollowChanged.value++;
-    } catch (e) {
-      debugPrint('[ArtistPick] artist follow failed: $e');
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-        context.showErrorSnackbar('onboarding_follow_failed'.tr());
-      }
-      return;
-    }
-    if (!mounted) return;
-    try {
-      await widget.onComplete(targets.isNotEmpty);
-    } catch (e) {
-      debugPrint('[ArtistPick] onComplete failed: $e');
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+
+  // 이미 팔로우한 아티스트를 다시 팔로우해도 서버는 그대로 둔다.
+  @override
+  Future<void> addItem(int id) => sl<ArtistFollowService>().follow(id);
+
+  @override
+  void notifyAdded() => AppEvents.artistFollowChanged.value++;
+
+  @override
+  String get addFailedMessageKey => 'onboarding_follow_failed';
+
+  @override
+  Future<void> completePick(bool hasAdded) => widget.onComplete(hasAdded);
+
+  void _retry() {
+    refresh();
+    loadAddedIds();
   }
 
   @override
@@ -137,7 +138,7 @@ class _ArtistPickScreenState extends State<ArtistPickScreen>
         child: ErrorState.network(
           error ?? Exception('unknown'),
           operationErrorKey: 'onboarding_pick_load_failed',
-          onRetry: refresh,
+          onRetry: _retry,
         ),
       ),
       isEmpty: (_) => false,
@@ -163,17 +164,11 @@ class _ArtistPickScreenState extends State<ArtistPickScreen>
                 itemCount: filtered.length,
                 itemBuilder: (_, index) {
                   final artist = filtered[index];
-                  final selected = _selectedIds.contains(artist.id);
                   return _ArtistSelectCard(
                     artist: artist,
-                    selected: selected,
-                    onTap: () => setState(() {
-                      if (selected) {
-                        _selectedIds.remove(artist.id);
-                      } else {
-                        _selectedIds.add(artist.id);
-                      }
-                    }),
+                    selected: selectedIds.contains(artist.id),
+                    added: addedIds.contains(artist.id),
+                    onTap: toggleCallbackFor(artist.id),
                   );
                 },
               ),
@@ -237,7 +232,7 @@ class _ArtistPickScreenState extends State<ArtistPickScreen>
   }
 
   Widget _buildBottomBar(AbstractThemeColors colors) {
-    final count = _selectedIds.length;
+    final count = selectedIds.length;
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
       decoration: BoxDecoration(
@@ -270,8 +265,8 @@ class _ArtistPickScreenState extends State<ArtistPickScreen>
             label: count == 0
                 ? 'onboarding_pick_skip'.tr()
                 : 'onboarding_start'.tr(),
-            onPressed: _submit,
-            isLoading: _isSubmitting,
+            onPressed: submit,
+            isLoading: isSubmitting,
             backgroundColor: colors.activate,
             borderRadius: AppDimens.shapeButton,
           ),
@@ -286,11 +281,13 @@ class _ArtistPickScreenState extends State<ArtistPickScreen>
 class _ArtistSelectCard extends StatelessWidget {
   final Artist artist;
   final bool selected;
-  final VoidCallback onTap;
+  final bool added;
+  final VoidCallback? onTap;
 
   const _ArtistSelectCard({
     required this.artist,
     required this.selected,
+    required this.added,
     required this.onTap,
   });
 
@@ -330,6 +327,10 @@ class _ArtistSelectCard extends StatelessWidget {
               ),
             ),
           ),
+          if (added)
+            Positioned.fill(
+              child: PickAddedBadge(label: 'onboarding_already_following'.tr()),
+            ),
           if (selected)
             Positioned(
               top: 6,
@@ -363,7 +364,7 @@ class _ArtistSelectCard extends StatelessWidget {
           _buildCardImage(context, colors),
           const SizedBox(height: AppDimens.space6),
           Text(
-            artist.name,
+            artist.displayName(context.isEnglish),
             style: TextStyle(
               fontSize: AppDimens.fontSizeSm,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

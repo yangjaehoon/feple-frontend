@@ -38,12 +38,12 @@ class FestivalService {
 
     // 캐시 폴백 시 hasMore는 알 수 없어 false로 취급 — parse가 호출될 때만 갱신됨
     var hasMore = false;
-    var isFromCache = true;
+    var isStaleFallback = true;
     final items = await fetchWithCacheFallback<FestivalPreview>(
       request: () async {
         final response =
             await DioClient.dio.get('/festivals/page', queryParameters: params);
-        isFromCache = response.extra['fromCache'] == true;
+        isStaleFallback = response.extra[staleFallbackExtraKey] == true;
         return response;
       },
       parse: (data) {
@@ -62,7 +62,7 @@ class FestivalService {
     return FestivalPreviewPage(
       items: items,
       hasMore: hasMore,
-      isFromCache: isFromCache,
+      isStaleFallback: isStaleFallback,
     );
   }
 

@@ -41,7 +41,7 @@ abstract final class ApiCachePolicy {
 
   // 저장된 값을 서버 응답보다 먼저 보여줘도 되는 기간(ms). 새 항목이 계속 생기는
   // 목록은 짧게 잡아 최대 7일 전 목록이 먼저 보이지 않게 한다. 이 기간이 지나도
-  // TTL 안이면 지우지 않고 오프라인일 때 쓴다. 표에 없으면 TTL과 같다.
+  // TTL 안이면 지우지 않고 오프라인이거나 서버 오류일 때 쓴다. 표에 없으면 TTL과 같다.
   static const _instantTable = <(List<String> patterns, int instantMs)>[
     (
       [
@@ -55,11 +55,17 @@ abstract final class ApiCachePolicy {
   ];
 
   /// 저장한 지 이 시간(ms) 안이면 서버 응답을 기다리지 않고 바로 보여준다.
-  static int instantMsFor(String url) {
+  static int instantMsFor(String url) => _instantLimitFor(url) ?? ttlMsFor(url);
+
+  /// 저장된 값이 있어도 오래됐으면 서버에 먼저 묻는 URL인지. 서버가 오류를 내면
+  /// 호출부는 미뤄 둔 저장값으로 대신해야 한다.
+  static bool hasInstantLimit(String url) => _instantLimitFor(url) != null;
+
+  static int? _instantLimitFor(String url) {
     for (final (patterns, instantMs) in _instantTable) {
       if (patterns.any((p) => matches(url, p))) return instantMs;
     }
-    return ttlMsFor(url);
+    return null;
   }
 
   static const exactPathMark = r'$';
@@ -81,13 +87,8 @@ abstract final class ApiCachePolicy {
     (RegExp(r'/festivals/(\d+)/artists/'),
         (m) => ['/festivals/${m.group(1)}/setlist']),
     (RegExp(r'/festivals$'), (_) => ['/festivals']),
-    // 팔로워 수는 아티스트 목록과 상세 응답에 담긴다
-    (RegExp(r'/artists/(\d+)/follow'), (m) => [
-          '/artists/${m.group(1)}/follow',
-          '/following',
-          '/artists$exactPathMark',
-          '/artists/${m.group(1)}$exactPathMark',
-        ]),
+    (RegExp(r'/artists/(\d+)/follow'),
+        (m) => ['/artists/${m.group(1)}/follow', '/following']),
     (RegExp(r'/artists/(\d+)/photos'),
         (m) => ['/artists/${m.group(1)}/photos']),
     (RegExp(r'/song-requests'), (_) => ['/song-requests']),

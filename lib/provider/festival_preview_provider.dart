@@ -127,7 +127,7 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
         (_isFetchingFirstPage || (_items.isNotEmpty && !_staleness.isStale))) {
       return;
     }
-    await _load(firstPage: true);
+    await _load(firstPage: true, force: force);
   }
 
   /// 다음 페이지를 이어 받는다. 아직 받은 페이지가 없으면 첫 페이지를 받는다.
@@ -138,7 +138,7 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
 
   /// 진행 중이던 요청을 대체해 한 페이지를 받는다. 목록과 [_page]는 성공했을 때만
   /// 바꾼다 — 새로고침이 실패해도 보던 목록에서 그대로 이어 불러올 수 있어야 한다.
-  Future<void> _load({required bool firstPage}) async {
+  Future<void> _load({required bool firstPage, bool force = false}) async {
     final requestId = ++_requestId;
     _fetchToken.cancel();
     final token = _fetchToken = CancelToken();
@@ -154,7 +154,10 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
     try {
       final result = await withCancelScope(
         token,
-        () => _fetchPage(firstPage ? 0 : _page),
+        () => _fetchPage(
+          firstPage ? 0 : _page,
+          skipCache: force || _items.isNotEmpty,
+        ),
       );
       if (requestId != _requestId) return;
       _applyPage(result, firstPage: firstPage);
@@ -174,9 +177,9 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
     }
   }
 
-  /// 보여줄 목록이 이미 있으면 응답 캐시를 건너뛴다 — 새로고침에 옛 목록이 오거나,
+  /// 보여줄 목록이 이미 있으면 [skipCache]로 부른다 — 새로고침에 옛 목록이 오거나,
   /// 새로 받은 첫 페이지 뒤에 예전에 저장된 페이지가 붙어 항목이 빠지거나 겹친다.
-  Future<FestivalPreviewPage> _fetchPage(int page) {
+  Future<FestivalPreviewPage> _fetchPage(int page, {required bool skipCache}) {
     Future<FestivalPreviewPage> fetch() => _service.fetchPreviews(
           page: page,
           size: _size,
@@ -185,15 +188,15 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
           regions: _selectedRegions.toList(),
           ageRestrictions: _selectedAgeRestrictions.toList(),
         );
-    return _items.isEmpty ? fetch() : withForcedRefresh(fetch);
+    return skipCache ? withForcedRefresh(fetch) : fetch();
   }
 
   void _applyPage(FestivalPreviewPage result, {required bool firstPage}) {
     if (firstPage) {
       _items.clear();
       _page = 0;
-      // 캐시로 받은 목록은 다음 화면 복귀 때 다시 확인하도록 최신으로 치지 않는다
-      if (!result.isFromCache) _staleness.markLoaded();
+      // 연결이 돌아온 뒤 화면 복귀 때 다시 받도록, 대신 쓴 옛 목록은 최신으로 치지 않는다
+      if (!result.isStaleFallback) _staleness.markLoaded();
     }
     // 그사이 페스티벌이 등록되면 페이지 경계가 밀려 이미 받은 항목이 다시 온다
     final shownIds = _items.map((f) => f.id).toSet();

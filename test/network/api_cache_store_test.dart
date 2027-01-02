@@ -230,28 +230,6 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/artists/5/songs'), isNotNull); // 유지
     });
 
-    test('아티스트 팔로우 → 팔로워 수가 담긴 아티스트 목록·상세만 삭제', () async {
-      const deleted = ['http://api/artists', 'http://api/artists/5'];
-      const kept = [
-        'http://api/artists/6',
-        'http://api/artists/5/schedule',
-        'http://api/festivals/3/artists',
-        'http://api/festivals/5/artists',
-      ];
-      for (final url in [...deleted, ...kept]) {
-        await ApiCacheStore.put(url, 'data');
-      }
-
-      await ApiCacheStore.invalidateFor('http://api/artists/5/follow');
-
-      for (final url in deleted) {
-        expect(ApiCacheStore.getSync(url), isNull, reason: url);
-      }
-      for (final url in kept) {
-        expect(ApiCacheStore.getSync(url), isNotNull, reason: url);
-      }
-    });
-
     test('게시글 스크랩 → scraped, scrapped, 상세 캐시 삭제', () async {
       await ApiCacheStore.put('http://api/posts/3/scraped', false);
       await ApiCacheStore.put('http://api/posts/my/scrapped', []);

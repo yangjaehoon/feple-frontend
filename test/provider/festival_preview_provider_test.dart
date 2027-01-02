@@ -549,11 +549,23 @@ void main() {
       expect(forced, [false, true, true]);
     });
 
-    test('캐시로 받은 첫 목록은 화면 복귀 때 다시 불러온다', () async {
+    test('목록이 비어 있어도 당겨서 새로고침하면 서버에 묻는다', () async {
+      final forced = <bool>[];
+      stubPages((_) async {
+        forced.add(isForcedRefreshZone);
+        return const FestivalPreviewPage(items: [], hasMore: false);
+      });
+      final provider = await make();
+      await provider.refresh(force: true);
+
+      expect(forced, [false, true]);
+    });
+
+    test('오프라인이라 저장된 목록으로 대신했으면 화면 복귀 때 다시 불러온다', () async {
       stubPages((page) async => FestivalPreviewPage(
             items: [_preview(1)],
             hasMore: false,
-            isFromCache: requestedPages.length == 1,
+            isStaleFallback: requestedPages.length == 1,
           ));
       final provider = await make();
 

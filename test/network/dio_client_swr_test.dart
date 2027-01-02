@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -8,6 +9,7 @@ import 'package:feple/network/dio_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mock_web_server/mock_web_server.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'wait_until.dart';
 
@@ -97,6 +99,50 @@ void main() {
 
       await expectLater(
         DioClient.dio.get(url, options: skipCache()),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
+  group('오래된 목록 캐시', () {
+    late String url;
+
+    Future<void> putOldNotices() async {
+      url = '${DioClient.dio.options.baseUrl}/notices';
+      final ts = DateTime.now()
+          .subtract(const Duration(days: 1))
+          .millisecondsSinceEpoch;
+      SharedPreferences.setMockInitialValues({
+        'api_cache_$url': jsonEncode({'data': {'v': 1}, 'ts': ts}),
+      });
+      await ApiCacheStore.init();
+    }
+
+    test('10분이 지난 목록은 먼저 보여주지 않고 새 응답을 기다린다', () async {
+      await putOldNotices();
+      server.enqueue(body: '{"v":2}', headers: jsonHeaders());
+
+      final response = await DioClient.dio.get('/notices');
+
+      expect(response.data['v'], 2);
+    });
+
+    test('서버 오류면 저장된 목록으로 대신하고 그 사실을 표시한다', () async {
+      await putOldNotices();
+      server.enqueue(body: '{}', httpCode: 503, headers: jsonHeaders());
+
+      final response = await DioClient.dio.get('/notices');
+
+      expect(response.data['v'], 1);
+      expect(response.extra[staleFallbackExtraKey], isTrue);
+    });
+
+    test('직접 새로고침했는데 서버 오류면 실패를 알린다', () async {
+      await putOldNotices();
+      server.enqueue(body: '{}', httpCode: 503, headers: jsonHeaders());
+
+      await expectLater(
+        withForcedRefresh(() => DioClient.dio.get('/notices')),
         throwsA(isA<DioException>()),
       );
     });

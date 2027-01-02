@@ -108,6 +108,25 @@ void main() {
     verifyNever(() => festivalService.fetchById(11));
   });
 
+  testWidgets('먼저 누른 링크가 늦게 불러와져도 나중 링크 위에 열지 않는다', (tester) async {
+    final slow = Completer<FestivalModel>();
+    when(() => festivalService.fetchById(11)).thenAnswer((_) => slow.future);
+    handler.init(ready: Future.value(), canNavigate: () => canNavigate);
+    await pumpApp(tester);
+    observer.pushCount = 0;
+
+    links.add(Uri.parse('feple://festival/11'));
+    await tester.idle();
+    verify(() => festivalService.fetchById(11)).called(1);
+    links.add(Uri.parse('feple://festival/10'));
+    await tester.idle();
+    expect(observer.pushCount, 1);
+
+    slow.complete(await festivalService.fetchById(10));
+    await tester.idle();
+    expect(observer.pushCount, 1);
+  });
+
   testWidgets('점검·강제 업데이트 화면 위에는 열지 않는다', (tester) async {
     canNavigate = false;
     handler.init(ready: Future.value(), canNavigate: () => canNavigate);

@@ -23,7 +23,7 @@ class DeepLinkHandler {
 
   final AppLinks _appLinks;
 
-  /// 가장 최근 링크의 순번. 준비를 기다리는 사이 다른 링크를 누르면 마지막 것만 연다.
+  /// 가장 최근 링크의 순번. 여는 사이 다른 링크를 누르면 마지막 것만 연다.
   int _latestRequest = 0;
   StreamSubscription<Uri>? _subscription;
 
@@ -71,6 +71,7 @@ class DeepLinkHandler {
       if (request != _latestRequest) return;
       final screen = await resolveContentDestination(type, id);
       final nav = await _waitForNavigator();
+      if (request != _latestRequest) return;
       if (nav == null || !canNavigate()) {
         debugPrint('[DeepLink] 지금은 이동할 수 없는 화면: $uri');
         return;

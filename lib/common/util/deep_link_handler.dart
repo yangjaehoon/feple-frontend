@@ -6,7 +6,7 @@ import 'package:feple/app.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/model/content_type.dart';
 import 'package:feple/screen/notification/notification_destination.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 /// 공유 딥링크(`feple://festival/123`, `feple://post/456`, `feple://artist/789`)를
 /// 받아 해당 화면으로 이동시킨다.
@@ -16,7 +16,12 @@ import 'package:flutter/foundation.dart';
 /// Universal/App Links로 교체해야 한다. 라우팅 규칙은 FCM 알림 탭 처리
 /// (`FcmNavigationHandler`)와 `resolveContentDestination`을 공유한다.
 class DeepLinkHandler {
-  final _appLinks = AppLinks();
+  DeepLinkHandler({AppLinks? appLinks}) : _appLinks = appLinks ?? AppLinks();
+
+  /// 이 시간이 지나도 화면이 준비되지 않으면 링크를 포기한다.
+  static const _navigatorTimeout = Duration(seconds: 10);
+
+  final AppLinks _appLinks;
   StreamSubscription<Uri>? _subscription;
 
   /// 앱이 완전히 종료된 상태에서 링크로 처음 열린 경우와 실행 중에 링크를
@@ -35,20 +40,35 @@ class DeepLinkHandler {
   }
 
   Future<void> _handleUri(Uri uri) async {
-    final nav = App.navigatorKey.currentState;
     final type = _parseContentType(uri.host);
     final id = uri.pathSegments.isEmpty ? null : int.tryParse(uri.pathSegments.first);
-    if (nav == null || type == null || id == null) {
+    if (type == null || id == null) {
       debugPrint('[DeepLink] 처리 불가한 링크: $uri');
       return;
     }
 
     try {
       final screen = await resolveContentDestination(type, id);
+      final nav = await _waitForNavigator();
+      if (nav == null) {
+        debugPrint('[DeepLink] 화면이 준비되지 않아 이동하지 못함: $uri');
+        return;
+      }
       unawaited(nav.push(rootNavigatorRoute(screen)));
     } catch (e) {
       debugPrint('[DeepLink] 이동 실패: $e');
     }
+  }
+
+  /// 꺼진 앱이 링크로 열리면 링크가 Navigator보다 먼저 온다 — MaterialApp은 번역을
+  /// 다 읽은 뒤에야 Navigator를 만든다. 그때까지 프레임마다 확인하며 기다린다.
+  Future<NavigatorState?> _waitForNavigator() async {
+    final waited = Stopwatch()..start();
+    while (App.navigatorKey.currentState == null &&
+        waited.elapsed < _navigatorTimeout) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    return App.navigatorKey.currentState;
   }
 
   ContentType? _parseContentType(String host) => ContentType.values

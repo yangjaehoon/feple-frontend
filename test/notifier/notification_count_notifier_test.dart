@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/service/notification_countable.dart';
@@ -38,6 +39,19 @@ void main() {
       await notifier.load();
 
       expect(notifier.count, 5);
+    });
+
+    // 저장된 옛 개수를 쓰면 푸시가 아이콘에 붙인 숫자를 되돌린다
+    test('저장된 응답 대신 항상 서버에 묻는다', () async {
+      var isForced = false;
+      when(() => mockService.getUnreadCount()).thenAnswer((_) async {
+        isForced = isForcedRefreshZone;
+        return 1;
+      });
+
+      await notifier.load();
+
+      expect(isForced, isTrue);
     });
 
     test('여러 번 load 시 최신 값으로 갱신', () async {

@@ -41,8 +41,9 @@ class NotificationCountNotifier extends SafeChangeNotifier {
     final pending = _inFlight;
     if (pending != null) return pending;
 
-    // 2분간 저장되는 응답을 받으면 방금 온 알림이 빠진다
-    final future = force ? withForcedRefresh(_load) : _load();
+    // 항상 서버에서 받는다 — 2분간 저장되는 응답을 쓰면 방금 온 알림이 빠지고, 푸시가
+    // 앱 아이콘에 붙인 새 숫자를 옛 숫자로 덮어쓴다(앱을 껐다 켠 직후 등).
+    final future = withForcedRefresh(_load);
     _inFlight = future;
     // 버려진 요청이 뒤늦게 끝나면서 그 뒤에 시작된 요청을 지우지 않도록,
     // 아직 자기 자신이 최신일 때만 비운다.

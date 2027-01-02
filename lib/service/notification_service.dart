@@ -43,6 +43,11 @@ class NotificationService implements NotificationCountable, NotificationFeedable
   }
 
   @override
+  Future<void> markReadByPush(String pushKey) async {
+    await DioClient.dio.patch('/notifications/pushes/$pushKey/read');
+  }
+
+  @override
   Future<void> markAllRead() async {
     await DioClient.dio.patch('/notifications/read-all');
   }

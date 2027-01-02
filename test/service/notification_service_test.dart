@@ -130,6 +130,19 @@ void main() {
       await expectLater(service.markRead(1), completes);
     });
 
+    test('markReadByPush는 탭한 푸시의 키로 읽음 처리를 요청한다', () async {
+      while (server.requestCount > 0) {
+        server.takeRequest();
+      }
+      server.enqueue(httpCode: 204);
+
+      await service.markReadByPush('push-key');
+
+      final request = server.takeRequest();
+      expect(request.method, 'PATCH');
+      expect(request.uri.path, '/notifications/pushes/push-key/read');
+    });
+
     test('markAllRead completes normally', () async {
       server.enqueue(httpCode: 200);
 

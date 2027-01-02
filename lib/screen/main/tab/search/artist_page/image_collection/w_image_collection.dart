@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/util/bottom_sheet_helper.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
+import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_report_sheet.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/provider/user_provider.dart';
@@ -81,16 +83,26 @@ class ImageCollectionWidgetState extends State<ImageCollectionWidget>
   void _showEditBottomSheet(ArtistPhoto photo) {
     if (_isSheetOpen) return;
     _isSheetOpen = true;
+    // 다른 사진의 수정 시트가 새로 열릴 수 있어 이 시트의 상태를 따로 둔다
+    var isThisSheetOpen = true;
     showAppBottomSheet(
       context,
       useRootNavigator: true,
       builder: (_) => EditPhotoSheet(
         artistId: widget.artistId,
         photo: photo,
-        onSave: (newTitle, newDesc) =>
-            _notifier.updatePhoto(photo.photoId, newTitle, newDesc),
+        onSave: (newTitle, newDesc) async {
+          final errorKey =
+              await _notifier.updatePhoto(photo.photoId, newTitle, newDesc);
+          // 저장 중에 시트를 끌어내려 닫았으면 시트가 실패를 안내할 수 없다
+          if (errorKey != null && mounted && !isThisSheetOpen) {
+            context.showErrorSnackbar(errorKey.tr());
+          }
+          return errorKey;
+        },
       ),
     ).whenComplete(() {
+      isThisSheetOpen = false;
       if (mounted) _isSheetOpen = false;
     });
   }
@@ -117,6 +129,16 @@ class ImageCollectionWidgetState extends State<ImageCollectionWidget>
             padding: const EdgeInsets.only(top: 80),
             child: CircularProgressIndicator(color: colors.loadingIndicator),
           ),
+        ),
+      );
+    }
+
+    final loadError = _notifier.loadError;
+    if (loadError != null) {
+      return SliverToBoxAdapter(
+        child: ErrorState.network(
+          loadError,
+          onRetry: () => withForcedRefresh(_notifier.loadPhotos),
         ),
       );
     }

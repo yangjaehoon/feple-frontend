@@ -5,6 +5,7 @@ import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/model/photo_destination.dart';
+import 'package:feple/model/photo_upload_draft.dart';
 import 'package:feple/service/artist_schedule_service.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
@@ -17,7 +18,9 @@ import 'w_festival_destination_dropdown.dart';
 class EditPhotoSheet extends StatefulWidget {
   final int artistId;
   final ArtistPhoto photo;
-  final void Function(String title, String description) onSave;
+
+  /// 저장하고 실패하면 오류 문구 키를, 성공하면 null을 돌려준다.
+  final Future<String?> Function(String title, String description) onSave;
 
   const EditPhotoSheet({
     super.key,
@@ -40,6 +43,8 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
   // preSelected로 덮어쓰지 않기 위한 가드
   bool _userChangedDestination = false;
   String? _titleError;
+  bool _saving = false;
+  String? _saveErrorKey;
 
   @override
   void initState() {
@@ -80,6 +85,34 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
     }
   }
 
+  // 실패하면 시트를 그대로 두어 입력한 내용을 잃지 않게 한다
+  Future<void> _save() async {
+    if (_saving) return;
+    final title = _titleCtrl.text.trim();
+    if (title.isEmpty) {
+      setState(() => _titleError = 'required_field'.tr());
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _saveErrorKey = null;
+    });
+    // 선택값이 없으면(목록 조회 실패, 목록에 없는 페스티벌) 기존 description을 그대로
+    // 유지 — 빈 문자열로 저장해 페스티벌 태그를 지워버리는 것을 방지
+    final errorKey = await widget.onSave(
+      title,
+      _selectedDestination?.description ?? widget.photo.description,
+    );
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _saveErrorKey = errorKey;
+    });
+    // 저장 중에 끌어내려 이미 닫히는 중이면 pop이 뒤 화면까지 닫는다
+    final isOpen = ModalRoute.of(context)?.isCurrent ?? false;
+    if (errorKey == null && isOpen) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -91,27 +124,30 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
             20, 12, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Center(child: BottomSheetHandle()),
-          const SizedBox(height: AppDimens.space12),
-          Text(
-            'photo_edit_title'.tr(),
-            style: TextStyle(
-              fontSize: AppDimens.fontSizeXxl,
-              fontWeight: FontWeight.w800,
-              color: colors.textTitle,
-            ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(child: BottomSheetHandle()),
+              const SizedBox(height: AppDimens.space12),
+              Text(
+                'photo_edit_title'.tr(),
+                style: TextStyle(
+                  fontSize: AppDimens.fontSizeXxl,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textTitle,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space16),
+              _buildTitleField(colors),
+              const SizedBox(height: AppDimens.space12),
+              _buildFestivalDropdown(),
+              const SizedBox(height: AppDimens.space16),
+              if (_saveErrorKey != null) _buildSaveError(colors),
+              _buildSaveButton(colors),
+            ],
           ),
-          const SizedBox(height: AppDimens.space16),
-          _buildTitleField(colors),
-          const SizedBox(height: AppDimens.space12),
-          _buildFestivalDropdown(),
-          const SizedBox(height: AppDimens.space16),
-          _buildSaveButton(colors),
-        ],
         ),
       ),
     );
@@ -120,12 +156,14 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
   Widget _buildTitleField(AbstractThemeColors colors) {
     return TextField(
       controller: _titleCtrl,
+      maxLength: PhotoUploadDraft.maxTitleLength,
       onChanged: (_) {
         if (_titleError != null) setState(() => _titleError = null);
       },
       decoration: InputDecoration(
         labelText: 'photo_title_label'.tr(),
         errorText: _titleError,
+        counterText: '',
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny)),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny),
@@ -140,6 +178,9 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
       festivals: _festivals,
       value: _selectedDestination,
       isLoading: _loadingFestivals,
+      unselectedLabel: widget.photo.description.isEmpty
+          ? null
+          : widget.photo.description,
       onChanged: (d) => setState(() {
         _selectedDestination = d;
         _userChangedDestination = true;
@@ -147,24 +188,21 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
     );
   }
 
+  Widget _buildSaveError(AbstractThemeColors colors) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        _saveErrorKey!.tr(),
+        style: TextStyle(fontSize: AppDimens.fontSizeSm, color: colors.error),
+      ),
+    );
+  }
+
   Widget _buildSaveButton(AbstractThemeColors colors) {
     return LoadingButton(
       label: 'save'.tr(),
-      // 시트를 즉시 닫고 실제 저장은 onSave 콜백에서 비동기로 처리하는 구조라
-      // (아래 참고) 이 버튼 자체가 로딩 상태를 가질 일이 없음 — 항상 false가 맞음
-      isLoading: false,
-      onPressed: () {
-        final newTitle = _titleCtrl.text.trim();
-        if (newTitle.isEmpty) {
-          setState(() => _titleError = 'required_field'.tr());
-          return;
-        }
-        // fetch 실패 등으로 선택값이 없으면 기존 description을 그대로 유지 —
-        // 빈 문자열로 저장해 페스티벌 태그를 지워버리는 것을 방지
-        final newDesc = _selectedDestination?.description ?? widget.photo.description;
-        Navigator.pop(context);
-        widget.onSave(newTitle, newDesc);
-      },
+      isLoading: _saving,
+      onPressed: _save,
       backgroundColor: colors.activate,
       height: 48,
       borderRadius: 12,

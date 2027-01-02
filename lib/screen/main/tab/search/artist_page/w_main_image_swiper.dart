@@ -86,6 +86,7 @@ class MainImageSwiperState extends State<MainImageSwiper>
             artistName: widget.artistName,
             artistId: widget.artistId,
             followNotifier: widget.followNotifier,
+            onGalleryClosed: refresh,
           ),
         ],
       ),

@@ -77,6 +77,7 @@ class _ArtistScheduleListScreenState extends State<ArtistScheduleListScreen>
     final schedules = snapshot.data ?? [];
     if (schedules.isEmpty) {
       return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const SizedBox(height: 80),
           EmptyState(

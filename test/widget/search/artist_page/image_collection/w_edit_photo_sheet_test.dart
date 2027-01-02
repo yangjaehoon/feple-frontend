@@ -58,7 +58,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     required ArtistPhoto photo,
-    required void Function(String, String) onSave,
+    required Future<String?> Function(String, String) onSave,
   }) async {
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
@@ -102,7 +102,7 @@ void main() {
     testWidgets('기존 제목을 미리 채운다', (tester) async {
       when(() => mockService.fetchFestivals(1)).thenAnswer((_) async => []);
 
-      await pump(tester, photo: _photo(title: '기존 제목'), onSave: (_, _) {});
+      await pump(tester, photo: _photo(title: '기존 제목'), onSave: (_, _) async => null);
 
       expect(find.text('기존 제목'), findsOneWidget);
     });
@@ -111,7 +111,7 @@ void main() {
       final completer = Completer<List<FestivalPreview>>();
       when(() => mockService.fetchFestivals(1)).thenAnswer((_) => completer.future);
 
-      await pump(tester, photo: _photo(), onSave: (_, _) {});
+      await pump(tester, photo: _photo(), onSave: (_, _) async => null);
 
       expect(find.text('loading'.tr()), findsOneWidget);
       completer.complete([]);
@@ -123,7 +123,7 @@ void main() {
 
       // description이 비어있으면 PhotoDestination.fromDescription이 'other'
       // 카테고리를 자동 선택하므로, 드롭다운은 힌트가 아니라 선택된 라벨을 보여준다.
-      await pump(tester, photo: _photo(description: ''), onSave: (_, _) {});
+      await pump(tester, photo: _photo(description: ''), onSave: (_, _) async => null);
 
       expect(find.text('photo_category_other'.tr()), findsOneWidget);
     });
@@ -135,7 +135,7 @@ void main() {
       final completer = Completer<List<FestivalPreview>>();
       when(() => mockService.fetchFestivals(1)).thenAnswer((_) => completer.future);
 
-      await pump(tester, photo: _photo(), onSave: (_, _) {});
+      await pump(tester, photo: _photo(), onSave: (_, _) async => null);
       completer.completeError(Exception('network'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -149,7 +149,10 @@ void main() {
       var saveCalled = false;
       when(() => mockService.fetchFestivals(1)).thenAnswer((_) async => []);
 
-      await pump(tester, photo: _photo(title: '기존 제목'), onSave: (_, _) => saveCalled = true);
+      await pump(tester, photo: _photo(title: '기존 제목'), onSave: (_, _) async {
+        saveCalled = true;
+        return null;
+      });
 
       await tester.enterText(find.byType(TextField), '');
       await tester.tap(find.widgetWithText(LoadingButton, 'save'.tr()));
@@ -169,9 +172,10 @@ void main() {
       await pump(
         tester,
         photo: _photo(title: '기존 제목', description: '일상 사진'),
-        onSave: (title, desc) {
+        onSave: (title, desc) async {
           savedTitle = title;
           savedDesc = desc;
+          return null;
         },
       );
 
@@ -182,6 +186,43 @@ void main() {
       expect(savedTitle, '새 제목');
       expect(savedDesc, '일상 사진');
       expect(find.byType(EditPhotoSheet), findsNothing);
+    });
+
+    testWidgets('저장에 실패하면 시트와 입력이 남고 오류를 보여준다', (tester) async {
+      when(() => mockService.fetchFestivals(1)).thenAnswer((_) async => []);
+      await pump(
+        tester,
+        photo: _photo(title: '기존 제목'),
+        onSave: (_, _) async => 'photo_update_failed',
+      );
+
+      await tester.enterText(find.byType(TextField), '새 제목');
+      await tester.tap(find.widgetWithText(LoadingButton, 'save'.tr()));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EditPhotoSheet), findsOneWidget);
+      expect(find.text('새 제목'), findsOneWidget);
+      expect(find.text('photo_update_failed'.tr()), findsOneWidget);
+    });
+
+    testWidgets('목록에 없는 페스티벌 사진은 제목만 고쳐도 페스티벌 이름이 유지된다', (tester) async {
+      String? savedDesc;
+      when(() => mockService.fetchFestivals(1)).thenAnswer((_) async => [_festival()]);
+      await pump(
+        tester,
+        photo: _photo(description: '이름이 바뀐 페스티벌'),
+        onSave: (_, desc) async {
+          savedDesc = desc;
+          return null;
+        },
+      );
+      expect(find.text('이름이 바뀐 페스티벌'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '새 제목');
+      await tester.tap(find.widgetWithText(LoadingButton, 'save'.tr()));
+      await tester.pumpAndSettle();
+
+      expect(savedDesc, '이름이 바뀐 페스티벌');
     });
   });
 }

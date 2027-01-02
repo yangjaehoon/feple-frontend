@@ -22,7 +22,6 @@ void main() {
     mockNotifier = MockArtistFollowNotifier();
     when(() => mockNotifier.isFollowed).thenReturn(false);
     when(() => mockNotifier.isLoading).thenReturn(false);
-    when(() => mockNotifier.initFailed).thenReturn(false);
     when(() => mockNotifier.followCount).thenReturn(10);
     when(() => mockNotifier.followStatusKey).thenReturn('follow_done');
 
@@ -94,23 +93,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LoginScreen), findsOneWidget);
-      verifyNever(() => mockNotifier.toggle());
+      verifyNever(() => mockNotifier.setFollowed(any()));
     });
 
-    testWidgets('탭하면 toggle을 호출하고 성공 스낵바를 보여준다', (tester) async {
-      when(() => mockNotifier.toggle()).thenAnswer((_) async {});
+    testWidgets('탭하면 팔로우를 요청하고 성공 스낵바를 보여준다', (tester) async {
+      when(() => mockNotifier.setFollowed(true)).thenAnswer((_) async {});
 
       await pump(tester);
 
       await tester.tap(find.text('follow'.tr()));
       await tester.pump();
 
-      verify(() => mockNotifier.toggle()).called(1);
+      verify(() => mockNotifier.setFollowed(true)).called(1);
       expect(find.text('follow_done'.tr()), findsOneWidget);
     });
 
     testWidgets('toggle이 실패하면 실패 스낵바를 보여준다', (tester) async {
-      when(() => mockNotifier.toggle()).thenThrow(Exception('네트워크 오류'));
+      when(() => mockNotifier.setFollowed(true)).thenThrow(Exception('네트워크 오류'));
 
       await pump(tester);
 

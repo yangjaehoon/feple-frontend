@@ -15,6 +15,9 @@ class FestivalDestinationDropdown extends StatelessWidget {
   final ValueChanged<PhotoDestination?> onChanged;
   final FormFieldValidator<PhotoDestination>? validator;
 
+  /// 아무것도 고르지 않았을 때 보여줄 문구. 없으면 선택 안내를 보여준다.
+  final String? unselectedLabel;
+
   const FestivalDestinationDropdown({
     super.key,
     required this.festivals,
@@ -22,6 +25,7 @@ class FestivalDestinationDropdown extends StatelessWidget {
     required this.isLoading,
     required this.onChanged,
     this.validator,
+    this.unselectedLabel,
   });
 
   @override
@@ -38,7 +42,13 @@ class FestivalDestinationDropdown extends StatelessWidget {
           borderSide: BorderSide(color: colors.activate, width: 2),
         ),
       ),
-      hint: isLoading ? Text('loading'.tr()) : Text('select_festival_hint'.tr()),
+      isExpanded: true,
+      hint: Text(
+        isLoading
+            ? 'loading'.tr()
+            : unselectedLabel ?? 'select_festival_hint'.tr(),
+        overflow: TextOverflow.ellipsis,
+      ),
       items: [
         ...festivals.map((f) => DropdownMenuItem(
               value: FestivalDestination(f),

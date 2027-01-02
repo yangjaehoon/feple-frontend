@@ -2,6 +2,7 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/confirm_dialog.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/widget/w_keyboard_dismiss.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/model/photo_destination.dart';
@@ -35,7 +36,7 @@ class _ImageUploadState extends State<ImageUpload> {
   Uint8List? imageData;
   final TextEditingController _titleCtrl = TextEditingController();
   PhotoDestination? _selectedDestination;
-  late final Future<List<FestivalPreview>> _festivalsFuture;
+  late Future<List<FestivalPreview>> _festivalsFuture;
   bool isUploading = false;
   bool _isAnonymous = false;
   String? _imageError;
@@ -50,6 +51,12 @@ class _ImageUploadState extends State<ImageUpload> {
 
   Future<List<FestivalPreview>> _fetchFestivals() =>
       _scheduleService.fetchFestivals(widget.artistId);
+
+  void _retryFestivals() {
+    setState(() {
+      _festivalsFuture = withForcedRefresh(_fetchFestivals);
+    });
+  }
 
   Future<void> _pickImage() async {
     try {
@@ -80,7 +87,7 @@ class _ImageUploadState extends State<ImageUpload> {
       await _photoService.uploadPhoto(PhotoUploadDraft(
         artistId: widget.artistId,
         imageData: imageData!,
-        title: _titleCtrl.text,
+        title: _titleCtrl.text.trim(),
         description: destination.description,
         isAnonymous: _isAnonymous,
       ));
@@ -179,7 +186,9 @@ class _ImageUploadState extends State<ImageUpload> {
   Widget _buildTitleField(AbstractThemeColors colors) {
     return TextFormField(
       controller: _titleCtrl,
+      maxLength: PhotoUploadDraft.maxTitleLength,
       decoration: InputDecoration(
+        counterText: '',
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny)),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny),
@@ -189,20 +198,52 @@ class _ImageUploadState extends State<ImageUpload> {
         hintText: 'photo_artwork_hint'.tr(),
         labelStyle: TextStyle(color: colors.textSecondary),
       ),
-      validator: (v) => (v == null || v.isEmpty) ? 'required_field'.tr() : null,
+      validator: (v) => (v == null || v.trim().isEmpty) ? 'required_field'.tr() : null,
     );
   }
 
   Widget _buildFestivalDropdown() {
     return FutureBuilder<List<FestivalPreview>>(
       future: _festivalsFuture,
-      builder: (context, snapshot) => FestivalDestinationDropdown(
-        festivals: snapshot.data ?? [],
-        value: _selectedDestination,
-        isLoading: snapshot.connectionState != ConnectionState.done,
-        onChanged: (d) => setState(() => _selectedDestination = d),
-        validator: (_) => _selectedDestination == null ? 'select_festival_required'.tr() : null,
-      ),
+      builder: (context, snapshot) {
+        final isLoading = snapshot.connectionState != ConnectionState.done;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FestivalDestinationDropdown(
+              festivals: snapshot.data ?? [],
+              value: _selectedDestination,
+              isLoading: isLoading,
+              onChanged: (d) => setState(() => _selectedDestination = d),
+              validator: (_) => _selectedDestination == null
+                  ? 'select_festival_required'.tr()
+                  : null,
+            ),
+            // 알리지 않으면 이 아티스트의 페스티벌이 원래 없는 것처럼 보인다
+            if (!isLoading && snapshot.hasError)
+              _buildFestivalsError(snapshot.error!),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildFestivalsError(Object error) {
+    final colors = context.appColors;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            fetchFailureText(error),
+            style: TextStyle(fontSize: AppDimens.fontSizeXs, color: colors.error),
+          ),
+        ),
+        TextButton(
+          onPressed: _retryFestivals,
+          style: TextButton.styleFrom(foregroundColor: colors.activate),
+          child: Text('retry'.tr()),
+        ),
+      ],
     );
   }
 

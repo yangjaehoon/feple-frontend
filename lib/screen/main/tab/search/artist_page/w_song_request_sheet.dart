@@ -26,6 +26,10 @@ class SongRequestSheet extends StatefulWidget {
 }
 
 class _SongRequestSheetState extends State<SongRequestSheet> {
+  // 서버가 허용하는 길이
+  static const _maxTitleLength = 200;
+  static const _maxUrlLength = 255;
+
   final _songRequestService = sl<SongRequestService>();
   final _titleCtrl = TextEditingController();
   final _urlCtrl = TextEditingController();
@@ -72,6 +76,12 @@ class _SongRequestSheetState extends State<SongRequestSheet> {
     final rawUrl = _urlCtrl.text.trim();
     if (rawUrl.isNotEmpty && !isValidYoutubeUrl(rawUrl)) {
       setState(() => _urlError = 'song_request_invalid_url'.tr());
+      return;
+    }
+    // 입력을 잘라내면 다른 주소가 될 수 있어, 막는 대신 알려준다
+    if (rawUrl.length > _maxUrlLength) {
+      setState(() => _urlError =
+          'song_request_url_too_long'.tr(args: ['$_maxUrlLength']));
       return;
     }
     FocusScope.of(context).unfocus();
@@ -134,17 +144,19 @@ class _SongRequestSheetState extends State<SongRequestSheet> {
                 MediaQuery.paddingOf(context).bottom +
                 24,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: AppDimens.space12),
-              const BottomSheetHandle(),
-              ..._buildHeader(colors),
-              ..._buildFormFields(),
-              const SizedBox(height: AppDimens.space20),
-              _buildSubmitButton(colors),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: AppDimens.space12),
+                const BottomSheetHandle(),
+                ..._buildHeader(colors),
+                ..._buildFormFields(),
+                const SizedBox(height: AppDimens.space20),
+                _buildSubmitButton(colors),
+              ],
+            ),
           ),
         ),
       ),
@@ -196,6 +208,7 @@ class _SongRequestSheetState extends State<SongRequestSheet> {
         hintText: 'song_request_song_title_hint'.tr(),
         semanticsLabel: 'song_request_song_title'.tr(),
         autofocus: true,
+        maxLength: _maxTitleLength,
         textInputAction: TextInputAction.next,
         onChanged: (_) {
           if (_titleError != null) setState(() => _titleError = null);

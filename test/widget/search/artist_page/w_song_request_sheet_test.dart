@@ -115,6 +115,28 @@ void main() {
       expect(find.text('song_request_invalid_url'.tr()), findsOneWidget);
     });
 
+    testWidgets('주소가 서버 허용 길이를 넘으면 에러가 표시되고 제출되지 않는다', (tester) async {
+      await pump(tester);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'song_request_song_title_hint'.tr()),
+        '노래 제목',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'song_request_youtube_url_hint'.tr()),
+        'https://www.youtube.com/watch?v=abcdefghijk&x=${'a' * 255}',
+      );
+      await tester.tap(find.widgetWithText(LoadingButton, 'song_request_submit'.tr()));
+      await tester.pump();
+
+      expect(find.text('song_request_url_too_long'.tr(args: ['255'])), findsOneWidget);
+      verifyNever(() => mockService.submit(
+            artistId: any(named: 'artistId'),
+            songTitle: any(named: 'songTitle'),
+            youtubeUrl: any(named: 'youtubeUrl'),
+          ));
+    });
+
     testWidgets('로그인 정보가 없으면 로그인 화면으로 이동하고 제출하지 않는다', (tester) async {
       when(() => mockUserProvider.currentUserId).thenReturn(null);
       await pump(tester);

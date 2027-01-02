@@ -3,6 +3,7 @@ import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/model/favorite_board.dart';
 import 'package:feple/screen/main/tab/home/s_all_favorite_boards.dart';
+import 'package:feple/screen/main/tab/home/w_board_settings_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -111,6 +112,24 @@ void main() {
       expect(find.byKey(const ValueKey('artist_1')), findsOneWidget);
       expect(find.byKey(const ValueKey('festival_1')), findsNothing);
     });
+  });
+
+  testWidgets('필터를 건 종류를 모두 해제하면 남은 게시판을 보여준다', (tester) async {
+    await _pump(
+      tester,
+      allBoards: [_artistBoard(), _festivalBoard()],
+      orderedSelectedIds: const ['artist_1', 'festival_1'],
+    );
+    await tester.tap(find.text('artist_boards_section'.tr()));
+    await tester.pump();
+
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await tester.pumpAndSettle();
+    final sheet = tester.widget<BoardSettingsSheet>(find.byType(BoardSettingsSheet));
+    sheet.onSave(['festival_1']);
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('festival_1')), findsOneWidget);
   });
 
   group('AllFavoriteBoardsScreen 설정', () {

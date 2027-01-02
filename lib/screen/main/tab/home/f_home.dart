@@ -2,7 +2,6 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/screen/main/tab/home/s_followed_artists_by_genre.dart';
 import 'package:feple/screen/main/tab/home/s_liked_festivals.dart';
-import 'package:feple/model/followed_artist.dart';
 import 'package:feple/screen/main/tab/home/home_state_notifier.dart';
 import 'package:feple/screen/main/tab/home/w_favorite_boards_section_skeleton.dart';
 import 'package:feple/screen/main/tab/home/w_favorite_boards_section.dart';
@@ -17,6 +16,7 @@ import 'package:feple/screen/main/tab/search/artist_page/s_artist_page.dart';
 import 'package:feple/screen/main/tab/search/festival_information/f_festival_information.dart';
 import 'package:feple/screen/main/tab/search/w_feple_app_bar.dart';
 import 'package:feple/common/util/app_route.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -30,9 +30,16 @@ class HomeFragment extends StatefulWidget {
   State<HomeFragment> createState() => _HomeFragmentState();
 }
 
-class _HomeFragmentState extends State<HomeFragment> {
+class _HomeFragmentState extends State<HomeFragment> with NavigationGuard {
   final _notifier = HomeStateNotifier();
   final _scrollController = ScrollController();
+
+  // 전체보기 화면이 홈의 목록 변경을 따라가게 하는 신호. 빌드마다 새로 만들면 홈이 먼저
+  // 사라졌을 때 dispose된 notifier에 다시 구독하게 되므로 한 번만 만든다.
+  late final _artistListChanges =
+      Listenable.merge([_notifier, _notifier.artistsChanges]);
+  late final _festivalListChanges =
+      Listenable.merge([_notifier, _notifier.festivalsChanges]);
   bool _showScrollToTop = false;
 
   @override
@@ -87,29 +94,23 @@ class _HomeFragmentState extends State<HomeFragment> {
   void _onArtistFollowChanged() => _notifier.refreshArtists();
   void _onAppResumed() => _notifier.refresh();
 
-  void _openArtistPick(BuildContext context) {
-    Navigator.push(
-      context,
-      SlideRoute(
-        builder: (_) => ArtistPickScreen(
-          onComplete: (_) async => Navigator.pop(context),
-          progressDotIndex: null,
-        ),
-      ),
-    );
-  }
+  void _open(WidgetBuilder builder) => guardedNavigate(
+    () => Navigator.push(context, SlideRoute(builder: builder)),
+  );
 
-  void _openFestivalPick(BuildContext context) {
-    Navigator.push(
-      context,
-      SlideRoute(
-        builder: (_) => FestivalPickScreen(
-          onComplete: (_) async => Navigator.pop(context),
-          progressDotIndex: null,
-        ),
-      ),
-    );
-  }
+  void _openArtistPick() => _open(
+    (_) => ArtistPickScreen(
+      onComplete: (_) async => Navigator.pop(context),
+      progressDotIndex: null,
+    ),
+  );
+
+  void _openFestivalPick() => _open(
+    (_) => FestivalPickScreen(
+      onComplete: (_) async => Navigator.pop(context),
+      progressDotIndex: null,
+    ),
+  );
 
   // 실패는 refresh()가 던지는 게 아니라 notifier의 refreshError로 전달된다
   // (_onNotifierChanged에서 스낵바 표시).
@@ -129,7 +130,7 @@ class _HomeFragmentState extends State<HomeFragment> {
           onRefresh: _onRefresh,
           controller: _scrollController,
           padding: const EdgeInsets.only(bottom: AppDimens.scrollPaddingBottom),
-          child: _buildScrollContent(context, colors),
+          child: _buildScrollContent(colors),
         );
       },
     );
@@ -178,18 +179,18 @@ class _HomeFragmentState extends State<HomeFragment> {
   // 아티스트/페스티벌 섹션을 각각 별도 ListenableBuilder로 감싸서, 좋아요·팔로우
   // 토글이나 정렬 변경이 반대쪽 섹션과 이미지 캐러셀까지 리빌드하지 않게 함
   // (HomeStateNotifier.artistsChanges/festivalsChanges 참고).
-  Widget _buildScrollContent(BuildContext context, AbstractThemeColors colors) {
+  Widget _buildScrollContent(AbstractThemeColors colors) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ListenableBuilder(
           listenable: _notifier.artistsChanges,
-          builder: (context, _) => _buildArtistsSection(context),
+          builder: (context, _) => _buildArtistsSection(),
         ),
         const SizedBox(height: AppDimens.space8),
         ListenableBuilder(
           listenable: _notifier.festivalsChanges,
-          builder: (context, _) => _buildFestivalsSection(context),
+          builder: (context, _) => _buildFestivalsSection(),
         ),
         const SizedBox(height: AppDimens.space8),
         ListenableBuilder(
@@ -203,83 +204,72 @@ class _HomeFragmentState extends State<HomeFragment> {
     );
   }
 
-  void _openFollowedArtists(
-    BuildContext context,
-    List<FollowedArtist> artists,
-  ) {
-    Navigator.push(
-      context,
-      SlideRoute(
-        builder: (_) => FollowedArtistsByGenreScreen(
-          artists: artists,
-          onSaveOrder: _notifier.saveArtistOrder,
-        ),
+  void _openFollowedArtists() => _open(
+    (_) => ListenableBuilder(
+      listenable: _artistListChanges,
+      builder: (_, _) => FollowedArtistsByGenreScreen(
+        artists: _notifier.orderedArtists ?? const [],
+        onSaveOrder: _notifier.saveArtistOrder,
       ),
-    );
-  }
+    ),
+  );
 
-  Widget _buildArtistsSection(BuildContext context) {
+  void _openLikedFestivals() => _open(
+    (_) => ListenableBuilder(
+      listenable: _festivalListChanges,
+      builder: (_, _) => LikedFestivalsScreen(
+        festivals: _notifier.orderedFestivals ?? const [],
+        onSaveOrder: _notifier.saveFestivalOrder,
+      ),
+    ),
+  );
+
+  Widget _buildArtistsSection() {
     final orderedArtists = _notifier.orderedArtists;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HomeSectionHeader(
           title: 'followed_artists'.tr(),
-          onExpand: (_notifier.artists?.isNotEmpty ?? false)
-              ? () => _openFollowedArtists(context, orderedArtists ?? [])
+          onExpand: (orderedArtists?.isNotEmpty ?? false)
+              ? _openFollowedArtists
               : null,
         ),
         HomeArtistsSection(
           artists: orderedArtists,
-          error: _notifier.error,
+          error: orderedArtists == null ? _notifier.error : null,
           onRetry: _notifier.retry,
           onShowMore:
               (orderedArtists != null &&
                   orderedArtists.length > HomeArtistsSection.maxPreview)
-              ? () => _openFollowedArtists(context, orderedArtists)
+              ? _openFollowedArtists
               : null,
-          onTap: (artist) => Navigator.push(
-            context,
-            SlideRoute(
-              builder: (_) => ArtistScreen.fromFollowedArtist(artist),
-            ),
-          ),
-          onAddArtists: () => _openArtistPick(context),
+          onTap: (artist) =>
+              _open((_) => ArtistScreen.fromFollowedArtist(artist)),
+          onAddArtists: _openArtistPick,
         ),
       ],
     );
   }
 
-  Widget _buildFestivalsSection(BuildContext context) {
+  Widget _buildFestivalsSection() {
     final orderedFestivals = _notifier.orderedFestivals;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HomeSectionHeader(
           title: 'liked_festivals'.tr(),
-          onExpand: (_notifier.festivals?.isNotEmpty ?? false)
-              ? () => Navigator.push(
-                  context,
-                  SlideRoute(
-                    builder: (_) => LikedFestivalsScreen(
-                      festivals: orderedFestivals ?? [],
-                      onSaveOrder: _notifier.saveFestivalOrder,
-                    ),
-                  ),
-                )
+          onExpand: (orderedFestivals?.isNotEmpty ?? false)
+              ? _openLikedFestivals
               : null,
         ),
         HomeFestivalsSection(
           festivals: orderedFestivals,
-          error: _notifier.error,
+          error: orderedFestivals == null ? _notifier.error : null,
           onRetry: _notifier.retry,
-          onTap: (festival) => Navigator.push(
-            context,
-            SlideRoute(
-              builder: (_) => FestivalInformationFragment(poster: festival),
-            ),
-          ),
-          onAddFestivals: () => _openFestivalPick(context),
+          onTap: (festival) =>
+              _open((_) => FestivalInformationFragment(poster: festival)),
+          onAddFestivals: _openFestivalPick,
         ),
       ],
     );

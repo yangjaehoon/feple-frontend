@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/data/preference/app_preferences.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
@@ -207,6 +208,44 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LikedFestivalsScreen), findsOneWidget);
+    });
+
+    testWidgets('전체보기를 연 동안 찜이 바뀌면 그 화면 목록도 바뀐다', (tester) async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => []);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer(
+          (_) async => [_festival(id: 1, title: '서울재즈'), _festival(id: 2, title: '부산록')]);
+      await _pump(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('see_all'.tr()).first);
+      // 포스터가 빈 URL이라 반복 애니메이션이 남을 수 있어 고정 프레임만 진행
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('부산록'), findsOneWidget);
+
+      when(() => mockUserService.fetchLikedFestivals(1))
+          .thenAnswer((_) async => [_festival(id: 1, title: '서울재즈')]);
+      AppEvents.festivalLikeChanged.value++;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('서울재즈'), findsOneWidget);
+      expect(find.text('부산록'), findsNothing);
+    });
+
+    testWidgets('화면이 바뀌기 전에 두 번 눌러도 한 번만 열린다', (tester) async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => []);
+      when(() => mockUserService.fetchLikedFestivals(1))
+          .thenAnswer((_) async => [_festival(title: '서울재즈')]);
+      await _pump(tester);
+      await tester.pumpAndSettle();
+
+      final seeAll = find.byTooltip('see_all'.tr()).first;
+      await tester.tap(seeAll);
+      await tester.tap(seeAll);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(LikedFestivalsScreen, skipOffstage: false), findsOneWidget);
     });
   });
 

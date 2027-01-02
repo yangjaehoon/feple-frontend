@@ -68,6 +68,16 @@ void main() {
       expect(find.text('연관아티스트'), findsOneWidget);
     });
 
+    testWidgets('장르는 번역된 이름으로 보여준다', (tester) async {
+      when(() => mockService.fetchRelatedArtists(1))
+          .thenAnswer((_) async => [_artist(genre: 'Hip-hop')]);
+
+      await pump(tester);
+      await tester.pump();
+
+      expect(find.text('genre_hip_hop'.tr()), findsOneWidget);
+    });
+
     testWidgets('연관 아티스트가 없으면 아무것도 보여주지 않는다', (tester) async {
       when(() => mockService.fetchRelatedArtists(1)).thenAnswer((_) async => []);
 

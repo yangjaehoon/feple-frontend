@@ -40,6 +40,15 @@ class _LikedFestivalsScreenState extends State<LikedFestivalsScreen>
     _festivals = widget.festivals;
   }
 
+  // 상세에서 찜을 바꾸고 돌아오면 홈이 새 목록을 내려준다
+  @override
+  void didUpdateWidget(covariant LikedFestivalsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.festivals, widget.festivals)) {
+      _festivals = widget.festivals;
+    }
+  }
+
   @override
   Future<void> Function(List<int>)? get onSaveOrder => widget.onSaveOrder;
 
@@ -58,9 +67,7 @@ class _LikedFestivalsScreenState extends State<LikedFestivalsScreen>
         .toList();
   }
 
-  // 저장 성공 여부와 무관하게 화면에 방금 지정한 순서를 즉시 반영 —
-  // widget.festivals는 화면 진입 시점의 스냅샷이라 onSaveOrder가 상위
-  // notifier를 갱신해도 이 화면 자체는 재진입 전까지 반영되지 않았음
+  // 저장 성공 여부와 무관하게 화면에 방금 지정한 순서를 즉시 반영
   @override
   void applyReorder(List<int> newOrder) {
     setState(() => _festivals = reorderById(_festivals, newOrder, (f) => f.id));
@@ -70,11 +77,10 @@ class _LikedFestivalsScreenState extends State<LikedFestivalsScreen>
       _festivals.where((f) => f.isEnded == _showEnded).toList();
 
   // 종료된 페스티벌은 새로 찜할 대상이 아니므로(FestivalPickScreen도 다가오는
-  // 페스티벌만 조회) "예정" 탭이 비었을 때만 CTA를 보여준다. widget.festivals는
-  // 진입 시점 스냅샷이라 이 화면 자체는 새로 찜한 항목을 반영할 방법이 없다 —
-  // 그냥 이 화면만 닫으면 방금 찜한 게 여전히 안 보이는 것처럼 보이므로,
-  // 실제로 뭔가 찜했을 때(didLike)만 이 화면까지 함께 닫아 데이터가 항상
-  // 최신인 홈으로 보낸다. 아무것도 안 고르고 나가는 경우(didLike=false)까지
+  // 페스티벌만 조회) "예정" 탭이 비었을 때만 CTA를 보여준다. 새로
+  // 찜한 항목은 홈이 목록을 다시 받은 뒤에야 내려오므로, 그냥 이 화면으로 돌아오면
+  // 그동안 여전히 비어 있는 것처럼 보인다 — 실제로 뭔가 찜했을 때(didLike)만 이
+  // 화면까지 함께 닫아 홈으로 보낸다. 아무것도 안 고르고 나가는 경우(didLike=false)까지
   // 홈으로 튕겨내면 불필요한 이탈이라 이 화면에 그대로 남는다.
   void _openFestivalPick() {
     Navigator.push(

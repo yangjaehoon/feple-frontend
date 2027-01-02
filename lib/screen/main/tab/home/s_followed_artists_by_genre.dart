@@ -3,12 +3,14 @@ import 'package:feple/common/widget/w_selectable_chip.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
+import 'package:feple/common/widget/w_empty_state.dart';
 import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/model/followed_artist.dart';
 import 'package:feple/model/order_utils.dart';
 import 'package:feple/screen/main/tab/home/reorder_settings_flow.dart';
 import 'package:feple/screen/main/tab/home/w_reorder_screen_app_bar.dart';
 import 'package:feple/screen/main/tab/home/w_reorder_sheet.dart';
+import 'package:feple/screen/main/tab/search/artist_genre_style.dart';
 import 'package:feple/screen/main/tab/search/artist_page/s_artist_page.dart';
 import 'package:feple/screen/main/tab/search/w_artist_card.dart';
 import 'package:flutter/material.dart';
@@ -33,13 +35,23 @@ class _FollowedArtistsByGenreScreenState
     with NavigationGuard, ReorderSettingsFlow<FollowedArtistsByGenreScreen> {
   String? _selectedGenre;
   late List<FollowedArtist> _artists;
-  late final List<String> _genres;
+  late List<String> _genres;
 
   @override
   void initState() {
     super.initState();
     _artists = widget.artists;
     _genres = _computeGenres();
+  }
+
+  // 상세에서 팔로우를 바꾸고 돌아오면 홈이 새 목록을 내려준다
+  @override
+  void didUpdateWidget(covariant FollowedArtistsByGenreScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.artists, widget.artists)) return;
+    _artists = widget.artists;
+    _genres = _computeGenres();
+    if (!_genres.contains(_selectedGenre)) _selectedGenre = null;
   }
 
   List<String> _computeGenres() =>
@@ -101,13 +113,19 @@ class _FollowedArtistsByGenreScreenState
         values: genres,
         selected: _selectedGenre,
         allLabel: 'filter_all'.tr(),
-        labelOf: (genre) => genre,
+        labelOf: artistGenreLabel,
         onChanged: (genre) => setState(() => _selectedGenre = genre),
       ),
     );
   }
 
   Widget _buildGrid(List<FollowedArtist> artists, AbstractThemeColors colors) {
+    if (artists.isEmpty) {
+      return EmptyState(
+        icon: Icons.people_outline_rounded,
+        title: 'no_followed_artists'.tr(),
+      );
+    }
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       itemCount: artists.length,

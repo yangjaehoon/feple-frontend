@@ -49,6 +49,14 @@ void main() {
       expect(result, ['a', 'new']);
     });
 
+    test('모두 해제하고 저장했으면 빈 선택을 유지하고 새 게시판만 추가한다', () async {
+      SharedPreferences.setMockInitialValues({});
+      await manager.save([], ['a', 'b']);
+
+      expect(await manager.load(['a', 'b']), isEmpty);
+      expect(await manager.load(['a', 'b', 'new']), ['new']);
+    });
+
     test('선택 목록은 없지만 순서만 저장되어 있으면 순서를 따른다', () async {
       SharedPreferences.setMockInitialValues({
         'fav_boards_order_1': ['b', 'a'],

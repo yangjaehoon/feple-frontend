@@ -3,10 +3,12 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/future_refreshable.dart';
+import 'package:feple/common/util/navigation_guard.dart';
 import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/common/widget/w_surface_card.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
+import 'package:feple/screen/main/tab/search/artist_genre_style.dart';
 import 'package:feple/screen/main/tab/search/artist_page/s_artist_page.dart';
 import 'package:feple/service/artist_service.dart';
 import 'package:flutter/material.dart';
@@ -24,7 +26,8 @@ class RelatedArtists extends StatefulWidget {
 class RelatedArtistsState extends State<RelatedArtists>
     with
         FutureRefreshable<List<Artist>, RelatedArtists>,
-        RefreshableSection<RelatedArtists> {
+        RefreshableSection<RelatedArtists>,
+        NavigationGuard {
   final _artistService = sl<ArtistService>();
 
   @override
@@ -100,10 +103,12 @@ class RelatedArtistsState extends State<RelatedArtists>
 
   Widget _buildArtistCard(BuildContext context, Artist artist, AbstractThemeColors colors) {
     return GestureDetector(
-      onTap: () => Navigator.push(
-        context,
-        SlideRoute(
-          builder: (_) => ArtistScreen.fromArtist(artist),
+      onTap: () => guardedNavigate(
+        () => Navigator.push(
+          context,
+          SlideRoute(
+            builder: (_) => ArtistScreen.fromArtist(artist),
+          ),
         ),
       ),
       child: Container(
@@ -127,7 +132,7 @@ class RelatedArtistsState extends State<RelatedArtists>
             ),
             if (artist.genres.isNotEmpty)
               Text(
-                artist.genres.first,
+                artistGenreLabel(artist.genres.first),
                 style: TextStyle(
                   fontSize: AppDimens.fontSizeTiny,
                   color: colors.textSecondary,

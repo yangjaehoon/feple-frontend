@@ -24,4 +24,27 @@ void main() {
 
     expect(controller.offset, 0);
   });
+
+  testWidgets('본문 뒤로 이어진 하단 탭이 있으면 그 위에 놓인다', (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await pumpCommonWidget(
+      tester,
+      Scaffold(
+        extendBody: true,
+        bottomNavigationBar: const SizedBox(key: Key('nav'), height: 80),
+        body: Stack(
+          children: [
+            ListView(controller: controller, children: const [SizedBox(height: 3000)]),
+            PositionedScrollToTopButton(controller: controller, heroTag: 'test'),
+          ],
+        ),
+      ),
+    );
+
+    expect(
+      tester.getRect(find.byType(ScrollToTopButton)).bottom,
+      lessThan(tester.getRect(find.byKey(const Key('nav'))).top),
+    );
+  });
 }

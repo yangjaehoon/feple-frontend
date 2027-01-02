@@ -237,7 +237,10 @@ class _CommunityPostState extends State<CommunityPost>
                 ),
               );
             },
-          ),
+          )
+        else
+          // 글쓰기 버튼이 없는 게시판에서는 맨 위로 버튼이 하단 탭에 가려지지 않게 띄운다
+          const SizedBox(height: AppDimens.scrollPaddingBottom),
       ],
     );
   }

@@ -113,13 +113,9 @@ class _FestivalListFragmentState extends State<FestivalListFragment> {
           selectedAgeRestrictions,
         ),
         if (_showScrollToTop)
-          Positioned(
-            bottom: 20,
-            right: 16,
-            child: ScrollToTopButton(
-              controller: _scrollController,
-              heroTag: 'festivalScrollTop',
-            ),
+          PositionedScrollToTopButton(
+            controller: _scrollController,
+            heroTag: 'festivalScrollTop',
           ),
       ],
     );

@@ -40,6 +40,7 @@ ArtistPhoto _photo({
   int likeCount = 3,
   bool isLiked = false,
   String description = '',
+  bool isAnonymous = false,
 }) =>
     ArtistPhoto(
       photoId: id,
@@ -51,7 +52,7 @@ ArtistPhoto _photo({
       description: description,
       likeCount: likeCount,
       isLiked: isLiked,
-      isAnonymous: false,
+      isAnonymous: isAnonymous,
     );
 
 void main() {
@@ -134,6 +135,17 @@ void main() {
       await tester.pump();
 
       expect(find.text('사진1'), findsOneWidget);
+    });
+
+    testWidgets('익명 사진에는 작성 버튼 문구가 아니라 익명 표시를 보여준다', (tester) async {
+      when(() => mockPhotoService.fetchPhotos(1))
+          .thenAnswer((_) async => [_photo(isAnonymous: true)]);
+
+      await pump(tester);
+      await tester.pump();
+
+      expect(find.text('anonymous_tag'.tr()), findsOneWidget);
+      expect(find.text('post_anonymous'.tr()), findsNothing);
     });
 
     testWidgets('사진이 없으면 안내 문구를 보여준다', (tester) async {

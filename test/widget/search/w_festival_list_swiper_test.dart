@@ -152,6 +152,37 @@ void main() {
     });
   });
 
+  group('FestivalListSwiperWidget 이어서 불러오기 실패', () {
+    testWidgets('반복해서 요청하지 않고 다시 시도 버튼을 보여준다', (tester) async {
+      var page1Calls = 0;
+      when(() => mockService.fetchPreviews(
+            page: any(named: 'page'),
+            size: any(named: 'size'),
+            includeEnded: any(named: 'includeEnded'),
+            genres: any(named: 'genres'),
+            regions: any(named: 'regions'),
+            ageRestrictions: any(named: 'ageRestrictions'),
+          )).thenAnswer((invocation) async {
+        if (invocation.namedArguments[#page] == 0) {
+          return FestivalPreviewPage(items: [_preview(ended: true)], hasMore: true);
+        }
+        if (++page1Calls == 1) throw Exception('offline');
+        return FestivalPreviewPage(items: [_preview(id: 2)], hasMore: false);
+      });
+
+      await _pump(tester, mockService);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(page1Calls, 1);
+
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(Swiper), findsOneWidget);
+    });
+  });
+
   group('FestivalListSwiperWidget 렌더링', () {
     testWidgets('진행중 축제가 있으면 스와이퍼를 렌더링한다', (tester) async {
       when(() => mockService.fetchPreviews(

@@ -92,4 +92,4 @@ fvm flutter build appbundle --release  # Play Store 제출용 AAB 빌드
 `DioClient.dio` — JWT 자동 첨부 + 401 시 토큰 갱신 인터셉터 내장. 갱신 중복 방지·429 대기·세션 정리는 `TokenRefresher`(`lib/network/token_refresher.dart`)가 맡는다.
 세션 만료 시 `DioClient.onSessionExpired` 콜백 호출 → 로그인 화면 이동.
 토큰은 `TokenStore` (flutter_secure_storage)에 저장.
-GET 응답은 자동으로 캐시된다(기본 7일). 새 API를 추가하면 `lib/network/api_cache_policy.dart`에 유지 시간과 무효화 규칙이 필요한지 확인할 것 — 변경 요청의 무효화 규칙을 빠뜨리면 성공해도 옛 화면이 남는다.
+GET 응답은 자동으로 캐시된다(기본 7일). 새 API를 추가하면 `lib/network/api_cache_policy.dart`에 유지 시간과 무효화 규칙이 필요한지 확인할 것(새 항목이 계속 생기는 목록은 `_instantTable`에 추가하면 옛 목록이 먼저 보이지 않고 오프라인 폴백은 유지된다) — 변경 요청의 무효화 규칙을 빠뜨리면 성공해도 옛 화면이 남는다.

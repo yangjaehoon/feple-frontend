@@ -26,11 +26,6 @@ class FestivalListSwiperWidget extends StatefulWidget {
 class _FestivalListSwiperWidgetState extends State<FestivalListSwiperWidget>
     with NavigationGuard {
   int _currentPage = 0;
-  // 자동 추가 로드를 시도했던 시점의 목록 길이 — 같은 목록 상태에서는 다시
-  // 시도하지 않는다. 단순 bool 플래그로는 부족하다: 요청이 실패하면
-  // isLoadingMore가 false로 돌아오고 hasMore는 true로 남아 같은 조건이 계속
-  // 성립하므로, 오프라인에서 무한 요청 루프와 에러 스낵바 연타가 된다.
-  int _autoAdvancedAtCount = -1;
 
   // 오류·빈 목록 안내 자리의 높이
   static const double _placeholderHeight = 160;
@@ -162,24 +157,30 @@ class _FestivalListSwiperWidgetState extends State<FestivalListSwiperWidget>
     final allItems = context
         .select<FestivalPreviewProvider, List<FestivalPreview>>((p) => p.items);
     final hasMore = context.select<FestivalPreviewProvider, bool>((p) => p.hasMore);
-    final isLoadingMore = context.select<FestivalPreviewProvider, bool>((p) => p.isLoadingMore);
+    final loadMoreError =
+        context.select<FestivalPreviewProvider, Object?>((p) => p.loadMoreError);
+    final canAutoLoadMore =
+        context.select<FestivalPreviewProvider, bool>((p) => p.canAutoLoadMore);
     final colors = context.appColors;
 
     if (isLoadingEmpty) return _buildSkeleton(context);
-    if (isErrorEmpty) return _buildError(context);
+    if (isErrorEmpty) {
+      final provider = context.read<FestivalPreviewProvider>();
+      return _buildError(provider.error!, onRetry: provider.refresh);
+    }
 
     final items = allItems.where((f) => !f.isEnded).toList();
     if (items.isEmpty) {
       // 지금까지 불러온 페이지가 전부 종료된 축제뿐이어도, 서버에 더 있으면(hasMore) 이어서
       // 가져온다 — 그렇지 않으면 정렬이 조금만 어긋나도 캐러셀이 통째로 비어 보일 수 있다.
       if (hasMore) {
-        // 새 페이지를 실제로 받아 길이가 늘어난 경우에만 다음 시도가 열린다
-        if (!isLoadingMore && _autoAdvancedAtCount != allItems.length) {
-          _autoAdvancedAtCount = allItems.length;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) context.read<FestivalPreviewProvider>().fetchNext();
-          });
+        if (loadMoreError != null) {
+          return _buildError(
+            loadMoreError,
+            onRetry: context.read<FestivalPreviewProvider>().fetchNext,
+          );
         }
+        if (canAutoLoadMore) _loadMoreAfterFrame();
         return _buildSkeleton(context);
       }
       return _buildEmpty(colors);
@@ -254,12 +255,19 @@ class _FestivalListSwiperWidgetState extends State<FestivalListSwiperWidget>
     );
   }
 
-  Widget _buildError(BuildContext context) {
-    final provider = context.read<FestivalPreviewProvider>();
+  void _loadMoreAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<FestivalPreviewProvider>();
+      if (provider.canAutoLoadMore) provider.fetchNext();
+    });
+  }
+
+  Widget _buildError(Object error, {required VoidCallback onRetry}) {
     // 고정 높이로 감싸면 다시 시도 버튼이 잘려 안 보인다 — 최소 높이만 둔다
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: _placeholderHeight),
-      child: ErrorState.network(provider.error!, onRetry: provider.refresh),
+      child: ErrorState.network(error, onRetry: onRetry),
     );
   }
 

@@ -38,8 +38,14 @@ class FestivalService {
 
     // 캐시 폴백 시 hasMore는 알 수 없어 false로 취급 — parse가 호출될 때만 갱신됨
     var hasMore = false;
+    var isStaleFallback = true;
     final items = await fetchWithCacheFallback<FestivalPreview>(
-      request: () => DioClient.dio.get('/festivals/page', queryParameters: params),
+      request: () async {
+        final response =
+            await DioClient.dio.get('/festivals/page', queryParameters: params);
+        isStaleFallback = response.extra[staleFallbackExtraKey] == true;
+        return response;
+      },
       parse: (data) {
         final map = data is Map<String, dynamic> ? data : const <String, dynamic>{};
         hasMore = springPageHasMore(map['page'] as Map<String, dynamic>?);
@@ -53,7 +59,11 @@ class FestivalService {
       },
       load: () => isDefaultList ? _cache.loadPreviewList() : Future.value(null),
     );
-    return FestivalPreviewPage(items: items, hasMore: hasMore);
+    return FestivalPreviewPage(
+      items: items,
+      hasMore: hasMore,
+      isStaleFallback: isStaleFallback,
+    );
   }
 
   Future<FestivalModel> fetchById(int festivalId) async {

@@ -7,6 +7,7 @@ import '../common/util/forced_refresh.dart';
 import '../common/util/request_scope.dart';
 import '../common/util/response_parsing.dart';
 import '../config.dart' as app_config;
+import 'api_cache_policy.dart';
 import 'api_cache_store.dart';
 import 'api_error_code.dart';
 import 'performance_interceptor.dart';
@@ -26,6 +27,12 @@ bool _isCacheable(RequestOptions options) =>
 
 /// 요청을 보낼 때의 [ApiCacheStore.revision]을 담는 `RequestOptions.extra` 키.
 const _cacheRevisionKey = '_cacheRevision';
+
+/// 사용자가 최신화를 요청한 GET인지 표시하는 `RequestOptions.extra` 키.
+const _forcedKey = '_forced';
+
+/// 서버에 닿지 못했거나 서버 오류라 저장된 값으로 대신한 응답에 붙는 `Response.extra` 키.
+const staleFallbackExtraKey = 'staleFallback';
 
 /// 성공 응답을 캐시에 반영한다 — 조회는 저장하고, 변경은 관련 캐시를 지운다.
 Future<void> _updateCache(Response response) async {
@@ -165,15 +172,16 @@ class _AuthAndSwrInterceptor extends Interceptor {
       options.cancelToken ??= ambientCancelToken;
     }
 
-    // SWR: GET 요청에 메모리 캐시가 있으면 즉시 반환 + 백그라운드 갱신
+    // SWR: GET 요청에 최근 저장된 캐시가 있으면 즉시 반환 + 백그라운드 갱신
     // 첫 방문(캐시 없음)이나 오프라인 fallback은 _ResponseCacheInterceptor가 처리
     // 단, 사용자가 명시적으로 최신화를 요청한 흐름(withForcedRefresh)이나
     // per-request로 refresh 플래그를 준 경우엔 캐시를 건너뛰고 실제 네트워크로 나감
     final forced = isForcedRefreshZone ||
         options.extra['refresh'] == true ||
         options.extra[skipCacheExtraKey] == true;
+    options.extra[_forcedKey] = forced;
     if (options.method == 'GET' && !forced) {
-      final cached = ApiCacheStore.getSync(options.uri.toString());
+      final cached = ApiCacheStore.getInstantSync(options.uri.toString());
       if (cached != null) {
         unawaited(DioClient._bgRefresh(options));
         return handler.resolve(Response(
@@ -251,8 +259,8 @@ class _ResponseCacheInterceptor extends Interceptor {
 
   @override
   void onError(DioException error, ErrorInterceptorHandler handler) async {
-    // 네트워크 에러 + 메모리 캐시도 없을 때 → SharedPreferences에서 복구
-    if (isOffline(error) && _isCacheable(error.requestOptions)) {
+    // 바로 보여줄 캐시가 없어 서버에 물었는데 실패했을 때 → 저장된 값으로 복구
+    if (_canUseStored(error) && _isCacheable(error.requestOptions)) {
       final url = error.requestOptions.uri.toString();
       final cached = await ApiCacheStore.get(url);
       if (cached != null) {
@@ -260,10 +268,20 @@ class _ResponseCacheInterceptor extends Interceptor {
           requestOptions: error.requestOptions,
           data: cached,
           statusCode: 200,
-          extra: const {'fromCache': true},
+          extra: const {'fromCache': true, staleFallbackExtraKey: true},
         ));
       }
     }
     handler.next(error);
+  }
+
+  /// 오프라인이면 늘 저장된 값을 쓴다. 서버 오류(5xx)일 때는 오래됐다는 이유로 미뤄 둔
+  /// 목록만 쓰되, 사용자가 직접 새로고침했다면 실패를 알린다.
+  bool _canUseStored(DioException error) {
+    if (isOffline(error)) return true;
+    final options = error.requestOptions;
+    return (error.response?.statusCode ?? 0) >= 500 &&
+        options.extra[_forcedKey] != true &&
+        ApiCachePolicy.hasInstantLimit(options.uri.toString());
   }
 }

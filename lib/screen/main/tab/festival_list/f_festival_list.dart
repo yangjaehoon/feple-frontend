@@ -14,7 +14,6 @@ import 'package:provider/provider.dart';
 
 import 'package:feple/common/app_events.dart';
 import '../../../../provider/festival_preview_provider.dart';
-import 'package:feple/common/util/forced_refresh.dart';
 
 class FestivalListFragment extends StatefulWidget {
   const FestivalListFragment({super.key});
@@ -83,7 +82,7 @@ class _FestivalListFragmentState extends State<FestivalListFragment> {
     // 인스턴스를 쓴다 — 매번 context.read로 InheritedWidget을 훑지 않도록.
     final provider = _festivalPreviewProvider;
     if (provider == null) return;
-    if (!provider.hasMore || provider.isLoadingMore || provider.isLoading) return;
+    if (!provider.canAutoLoadMore) return;
     if (pixels >= _scrollController.position.maxScrollExtent - AppDimens.loadMoreTriggerDistance) {
       provider.fetchNext();
     }
@@ -147,8 +146,8 @@ class _FestivalListFragmentState extends State<FestivalListFragment> {
     Set<String> selectedRegions,
     Set<String> selectedAgeRestrictions,
   ) {
-    Future<void> onRefresh() => withForcedRefresh(
-        () => context.read<FestivalPreviewProvider>().refresh(force: true));
+    Future<void> onRefresh() =>
+        context.read<FestivalPreviewProvider>().refresh(force: true);
 
     final scrollView = CustomScrollView(
       controller: _scrollController,
@@ -171,7 +170,7 @@ class _FestivalListFragmentState extends State<FestivalListFragment> {
                 ),
               ),
               const FestivalListWidget(),
-              const SliverToBoxAdapter(child: _LoadMoreIndicator()),
+              const SliverToBoxAdapter(child: _LoadMoreFooter()),
               const SliverToBoxAdapter(child: _FestivalSuggestionBanner()),
             ],
           ),
@@ -399,20 +398,41 @@ class _FilterSection extends StatelessWidget {
   }
 }
 
-class _LoadMoreIndicator extends StatelessWidget {
-  const _LoadMoreIndicator();
+/// 목록 끝의 추가 로딩 표시. 실패하면 다시 시도 버튼으로 바뀐다.
+class _LoadMoreFooter extends StatelessWidget {
+  const _LoadMoreFooter();
 
   @override
   Widget build(BuildContext context) {
-    // isLoadingMore만 구독 — 목록·필터 변경으로는 리빌드되지 않게 한다
+    // 필요한 값만 구독 — 목록·필터 변경으로는 리빌드되지 않게 한다
     final isLoadingMore = context.select<FestivalPreviewProvider, bool>(
       (p) => p.isLoadingMore,
     );
+    final hasFailed = context.select<FestivalPreviewProvider, bool>(
+      (p) => p.loadMoreError != null,
+    );
+    if (hasFailed) return _buildRetry(context);
     if (!isLoadingMore) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 20),
       child: Center(
         child: CircularProgressIndicator(color: context.appColors.activate),
+      ),
+    );
+  }
+
+  Widget _buildRetry(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: TextButton.icon(
+          onPressed: context.read<FestivalPreviewProvider>().fetchNext,
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: Text('retry'.tr()),
+          style: TextButton.styleFrom(
+            foregroundColor: context.appColors.activate,
+          ),
+        ),
       ),
     );
   }

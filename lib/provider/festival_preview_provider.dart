@@ -5,7 +5,9 @@ import 'package:feple/common/safe_change_notifier.dart';
 import 'package:feple/common/stale_tracker.dart';
 import 'package:feple/common/util/debouncer.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/util/request_scope.dart';
+import 'package:feple/model/festival_preview_page.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
 
@@ -46,6 +48,16 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
   String? get refreshError => _refreshError;
 
   void clearRefreshError() => _refreshError = null;
+
+  // 마지막 "더 불러오기"의 실패 원인. 다음 요청을 시작할 때 비운다.
+  Object? _loadMoreError;
+  Object? get loadMoreError => _loadMoreError;
+
+  /// 스크롤 등으로 다음 페이지를 자동으로 불러와도 되는지. 실패한 뒤에는 사용자가 다시
+  /// 시도할 때까지 멈춘다 — 아니면 오프라인에서 요청과 오류 안내가 끝없이 반복된다.
+  bool get canAutoLoadMore => _hasMore && !_isFetching && _loadMoreError == null;
+
+  // 다음에 받을 페이지 번호
   int _page = 0;
   static const _size = ApiConstants.defaultPageSize;
   bool _hasMore = true;
@@ -56,15 +68,13 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
   // 연속 필터 변경 시 마지막 변경 후 debounceFilter(400ms) 뒤에만 API 호출
   final _filterDebounce = Debouncer(AppDimens.debounceFilter);
 
-  // 필터 변경으로 무효화된 요청의 응답이 늦게 도착해 최신 결과를 덮어쓰지 않도록 가드.
-  // (mock 기반 단위 테스트처럼 취소를 존중하지 않는 fetch 경로에서도 동작)
-  int _generation = 0;
-  // 현재 진행 중인 fetchNext의 세대. 이전 세대 요청이 아직 unwind 중이어도
-  // 새 세대 요청이 곧바로 시작될 수 있게 한다 (예전엔 _isLoading을 강제 리셋했음).
-  int? _activeFetchGeneration;
+  // 새 요청(새로고침·필터 변경)이 시작되면 앞선 요청의 늦은 응답이 결과를 덮어쓰지
+  // 않도록 가드. (mock 기반 단위 테스트처럼 취소를 존중하지 않는 fetch 경로에서도 동작)
+  int _requestId = 0;
+  bool _isFetching = false;
+  bool _isFetchingFirstPage = false;
 
-  // 필터 변경 시 진행 중이던 실제 네트워크 요청을 중단해 낭비를 없앤다.
-  // (_generation은 결과를 "무시"만 할 뿐, 요청 자체는 계속 나가고 있었음)
+  // 대체된 요청은 결과를 무시할 뿐 아니라 실제 네트워크 요청도 중단한다.
   CancelToken _fetchToken = CancelToken();
 
   void _toggleInSet(
@@ -103,98 +113,109 @@ class FestivalPreviewProvider extends SafeChangeNotifier {
 
   // 필터 변경 확정 후: 즉시 목록 비우고 재요청
   void _clearAndFetch() {
-    // 이전 세대(진행 중이던 요청)를 무효화 — 그 응답이 나중에 와도 결과를 반영하지 않고,
-    // 실제 네트워크 요청도 CancelToken으로 중단한다. 새 fetchNext는 세대가 달라
-    // 진입 가드를 통과하므로 busy 플래그를 건드릴 필요가 없다.
-    _generation++;
-    _fetchToken.cancel();
-    _fetchToken = CancelToken();
     _items.clear();
     _cachedItems = const [];
     _page = 0;
     _hasMore = true;
-    _error = null;
-    safeNotify();
-    fetchNext();
+    _load(firstPage: true);
   }
 
-  /// [force] true면 항상 재요청. false면 5분 이내 데이터가 있으면 skip.
-  /// 당겨서 새로고침은 force: true, 화면 복귀 후 자동 호출은 force: false.
+  /// [force] true면 항상 재요청. false면 첫 페이지를 받는 중이거나 5분 이내 데이터가
+  /// 있으면 skip. 당겨서 새로고침은 force: true, 화면 복귀 후 자동 호출은 force: false.
   Future<void> refresh({bool force = false}) async {
-    if (!force && _items.isNotEmpty && !_staleness.isStale) return;
-    _page = 0;
-    _hasMore = true;
-    _error = null;
-    // 기존 items 유지 — fetchNext에서 page 0 성공 시 교체
-    await fetchNext();
+    if (!force &&
+        (_isFetchingFirstPage || (_items.isNotEmpty && !_staleness.isStale))) {
+      return;
+    }
+    await _load(firstPage: true, force: force);
   }
 
+  /// 다음 페이지를 이어 받는다. 아직 받은 페이지가 없으면 첫 페이지를 받는다.
   Future<void> fetchNext() async {
-    // 현재 세대의 요청이 이미 진행 중이면 스킵. 세대가 바뀐(_clearAndFetch) 경우엔
-    // 이전 요청이 곧 취소로 끝나므로 새 요청을 진행한다.
-    if (_activeFetchGeneration == _generation) return;
-    if (!_hasMore) return;
+    if (_isFetching || !_hasMore) return;
+    await _load(firstPage: _page == 0);
+  }
 
-    final wasFirstPage = _page == 0;
-    final myGeneration = _generation;
-    _activeFetchGeneration = myGeneration;
-    final token = _fetchToken;
-
+  /// 진행 중이던 요청을 대체해 한 페이지를 받는다. 목록과 [_page]는 성공했을 때만
+  /// 바꾼다 — 새로고침이 실패해도 보던 목록에서 그대로 이어 불러올 수 있어야 한다.
+  Future<void> _load({required bool firstPage, bool force = false}) async {
+    final requestId = ++_requestId;
+    _fetchToken.cancel();
+    final token = _fetchToken = CancelToken();
+    _isFetching = true;
+    _isFetchingFirstPage = firstPage;
     // 아이템이 없을 때만 전체 로딩 스피너 표시 (items가 있으면 기존 데이터 유지)
-    if (wasFirstPage) {
-      _isLoading = _items.isEmpty;
-    } else {
-      _isLoadingMore = true;
-    }
+    _isLoading = firstPage && _items.isEmpty;
+    _isLoadingMore = !firstPage;
     _error = null;
+    _loadMoreError = null;
     safeNotify();
 
     try {
       final result = await withCancelScope(
         token,
-        () => _service.fetchPreviews(
-          page: _page,
-          size: _size,
-          includeEnded: true,
-          genres: _selectedGenres.toList(),
-          regions: _selectedRegions.toList(),
-          ageRestrictions: _selectedAgeRestrictions.toList(),
+        () => _fetchPage(
+          firstPage ? 0 : _page,
+          skipCache: force || _items.isNotEmpty,
         ),
       );
-      // 응답 도착 전 필터가 바뀌어 이 요청이 무효화됐으면 결과를 버림
-      if (myGeneration != _generation) return;
-
-      // page 0은 기존 목록을 교체(새로고침·필터변경), 그 외에는 이어붙임(더 불러오기)
-      if (wasFirstPage) _items.clear();
-      _refreshError = null;
-      _items.addAll(result.items);
-      _cachedItems = List.unmodifiable(_items);
-      _hasMore = result.hasMore;
-      _page += 1;
-      if (wasFirstPage) _staleness.markLoaded();
+      if (requestId != _requestId) return;
+      _applyPage(result, firstPage: firstPage);
     } catch (e) {
-      // 필터 변경으로 취소된 요청 — 새 요청이 이미 진행 중이므로 조용히 무시
-      if (isRequestCancelled(e)) return;
-      if (myGeneration != _generation) return;
+      if (isRequestCancelled(e) || requestId != _requestId) return;
       debugPrint('festival preview error: $e');
-      if (_items.isEmpty) {
-        _error = e;
-      } else {
-        // 기존 데이터 유지, 새로고침/더 불러오기 실패 알림 (snackbar용 일회성 플래그)
-        // — wasFirstPage 여부와 무관하게 항상 알려야 "더 불러오기"만 조용히
-        // 실패하는 비대칭을 피할 수 있음
-        _refreshError = fetchFailureText(e);
-      }
+      _applyFailure(e, firstPage: firstPage);
     } finally {
-      // 이 fetch가 여전히 최신 세대라면 로딩 상태를 정리한다. 세대가 바뀌었다면
-      // 이미 새 fetchNext가 진행 중이므로 그쪽이 소유한다.
-      if (_activeFetchGeneration == myGeneration) {
-        _activeFetchGeneration = null;
+      // 대체됐다면 로딩 상태는 새 요청이 소유한다.
+      if (requestId == _requestId) {
+        _isFetching = false;
+        _isFetchingFirstPage = false;
         _isLoading = false;
         _isLoadingMore = false;
         safeNotify();
       }
     }
+  }
+
+  /// 보여줄 목록이 이미 있으면 [skipCache]로 부른다 — 새로고침에 옛 목록이 오거나,
+  /// 새로 받은 첫 페이지 뒤에 예전에 저장된 페이지가 붙어 항목이 빠지거나 겹친다.
+  Future<FestivalPreviewPage> _fetchPage(int page, {required bool skipCache}) {
+    Future<FestivalPreviewPage> fetch() => _service.fetchPreviews(
+          page: page,
+          size: _size,
+          includeEnded: true,
+          genres: _selectedGenres.toList(),
+          regions: _selectedRegions.toList(),
+          ageRestrictions: _selectedAgeRestrictions.toList(),
+        );
+    return skipCache ? withForcedRefresh(fetch) : fetch();
+  }
+
+  void _applyPage(FestivalPreviewPage result, {required bool firstPage}) {
+    if (firstPage) {
+      _items.clear();
+      _page = 0;
+      // 연결이 돌아온 뒤 화면 복귀 때 다시 받도록, 대신 쓴 옛 목록은 최신으로 치지 않는다
+      if (!result.isStaleFallback) _staleness.markLoaded();
+    }
+    // 그사이 페스티벌이 등록되면 페이지 경계가 밀려 이미 받은 항목이 다시 온다
+    final shownIds = _items.map((f) => f.id).toSet();
+    _items.addAll(result.items.where((f) => !shownIds.contains(f.id)));
+    _cachedItems = List.unmodifiable(_items);
+    _hasMore = result.hasMore;
+    _page += 1;
+    _refreshError = null;
+  }
+
+  void _applyFailure(Object e, {required bool firstPage}) {
+    if (_items.isEmpty) {
+      _error = e;
+      return;
+    }
+    if (!firstPage) _loadMoreError = e;
+    // 기존 데이터 유지, 새로고침/더 불러오기 실패 알림 (snackbar용 일회성 플래그)
+    // — 항상 알려야 "더 불러오기"만 조용히 실패하는 비대칭을 피할 수 있음
+    _refreshError = fetchFailureText(e);
   }
 
   @override

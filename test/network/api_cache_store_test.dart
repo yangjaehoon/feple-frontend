@@ -163,6 +163,46 @@ void main() {
   });
 
   // ───────────────────────────────────────────────────
+  // B-2. 바로 보여주는 기간 — getInstantSync
+  // ───────────────────────────────────────────────────
+  group('B-2. 바로 보여주는 기간 - getInstantSync', () {
+    const lists = [
+      'http://api/artists',
+      'http://api/festivals',
+      'http://api/festivals/page?page=0&size=20',
+      'http://api/notices?page=0',
+    ];
+
+    test('목록은 10분이 지나면 먼저 보여주지 않지만 오프라인용으로는 남긴다', () async {
+      for (final url in lists) {
+        await _putWithAge(url, ['옛 목록'], 11 * 60 * 1000);
+
+        expect(ApiCacheStore.getInstantSync(url), isNull, reason: url);
+        expect(await ApiCacheStore.get(url), ['옛 목록'], reason: url);
+      }
+    });
+
+    test('목록도 10분 안이면 바로 보여준다', () async {
+      for (final url in lists) {
+        await _putWithAge(url, ['목록'], 9 * 60 * 1000);
+        expect(ApiCacheStore.getInstantSync(url), ['목록'], reason: url);
+      }
+    });
+
+    test('상세와 페스티벌 라인업은 기존처럼 TTL 동안 바로 보여준다', () async {
+      const oneDay = 24 * 60 * 60 * 1000;
+      for (final url in [
+        'http://api/artists/1',
+        'http://api/festivals/1',
+        'http://api/festivals/1/artists',
+      ]) {
+        await _putWithAge(url, 'data', oneDay);
+        expect(ApiCacheStore.getInstantSync(url), 'data', reason: url);
+      }
+    });
+  });
+
+  // ───────────────────────────────────────────────────
   // C. 캐시 무효화 — invalidateFor
   // ───────────────────────────────────────────────────
   group('C. 캐시 무효화 - invalidateFor', () {

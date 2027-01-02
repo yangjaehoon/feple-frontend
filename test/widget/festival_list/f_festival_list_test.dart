@@ -185,6 +185,56 @@ void main() {
     });
   });
 
+  group('FestivalListFragment 더 불러오기 실패', () {
+    testWidgets('스크롤해도 다시 요청하지 않고, 다시 시도 버튼으로 이어서 불러온다', (tester) async {
+      var page1Calls = 0;
+      when(() => mockService.fetchPreviews(
+            page: any(named: 'page'),
+            size: any(named: 'size'),
+            includeEnded: any(named: 'includeEnded'),
+            genres: any(named: 'genres'),
+            regions: any(named: 'regions'),
+            ageRestrictions: any(named: 'ageRestrictions'),
+          )).thenAnswer((invocation) async {
+        if (invocation.namedArguments[#page] == 0) {
+          return FestivalPreviewPage(
+            items: List.generate(20, (i) => _festival(id: i + 1)),
+            hasMore: true,
+          );
+        }
+        if (++page1Calls == 1) throw Exception('offline');
+        return FestivalPreviewPage(items: [_festival(id: 21)], hasMore: false);
+      });
+      final provider = FestivalPreviewProvider(mockService);
+      await _pump(tester, festivalPreviewProvider: provider);
+
+      final position =
+          tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      // 지연 빌드라 끝 위치가 내려갈수록 정확해진다
+      for (var i = 0; i < 5; i++) {
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      position.jumpTo(position.maxScrollExtent - 50);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(page1Calls, 1);
+
+      tester
+          .widget<TextButton>(find.ancestor(
+            of: find.text('retry'.tr()),
+            matching: find.bySubtype<TextButton>(),
+          ))
+          .onPressed!();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(provider.items, hasLength(21));
+      expect(find.text('retry'.tr()), findsNothing);
+
+      // 오류 스낵바와 카드 등장 애니메이션 타이머를 흘려보낸다
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+  });
+
   group('FestivalListFragment 페스티벌 제안 배너', () {
     testWidgets('로그인하지 않은 상태에서 탭하면 로그인 화면으로 이동한다', (tester) async {
       await _pump(

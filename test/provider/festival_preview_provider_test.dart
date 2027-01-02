@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/model/festival_preview_page.dart';
 import 'package:feple/provider/festival_preview_provider.dart';
@@ -118,7 +121,9 @@ void main() {
     test('hasMore=true인 동안 fetchNext 호출 시 다음 페이지가 이어붙여짐', () async {
       stubFetchCallback((page) => page == 0
           ? _page(20, hasMore: true)
-          : _page(5, hasMore: false));
+          : FestivalPreviewPage(
+              items: List.generate(5, (i) => _preview(21 + i)),
+              hasMore: false));
 
       final notifier = await make();
       expect(notifier.items.length, 20);
@@ -438,6 +443,125 @@ void main() {
       // 필터 응답(1개, id=99)이 최종 반영되어야 하고, 느리게 도착한 첫 응답(3개)에 덮어써지면 안 됨
       expect(provider.items.length, 1);
       expect(provider.items.first.id, 99);
+    });
+  });
+
+  // ───────────────────────────────────────────────────
+  // G. 새로고침과 더 불러오기가 겹치거나 실패할 때
+  // ───────────────────────────────────────────────────
+  group('G. 새로고침·더 불러오기 경합과 실패', () {
+    late List<int> requestedPages;
+
+    void stubPages(Future<FestivalPreviewPage> Function(int page) fn) {
+      requestedPages = [];
+      when(() => mockService.fetchPreviews(
+            page: any(named: 'page'),
+            size: any(named: 'size'),
+            includeEnded: any(named: 'includeEnded'),
+            genres: any(named: 'genres'),
+            regions: any(named: 'regions'),
+            ageRestrictions: any(named: 'ageRestrictions'),
+          )).thenAnswer((invocation) {
+        final page = invocation.namedArguments[#page] as int;
+        requestedPages.add(page);
+        return fn(page);
+      });
+    }
+
+    /// 페이지마다 2개씩: 0쪽은 1·2, 1쪽은 3·4 …
+    FestivalPreviewPage pageOf(int page) => FestivalPreviewPage(
+          items: [_preview(page * 2 + 1), _preview(page * 2 + 2)],
+          hasMore: true,
+        );
+
+    List<int> ids(FestivalPreviewProvider p) =>
+        p.items.map((f) => f.id).toList();
+
+    test('더 불러오는 중에 새로고침하면 첫 페이지를 받고, 늦은 응답은 붙지 않는다', () async {
+      final slowPage1 = Completer<FestivalPreviewPage>();
+      stubPages((page) async => page == 1 ? slowPage1.future : pageOf(page));
+      final provider = await make();
+
+      final loadingMore = provider.fetchNext();
+      await provider.refresh(force: true);
+      slowPage1.complete(pageOf(1));
+      await loadingMore;
+
+      expect(requestedPages, [0, 1, 0]);
+      expect(ids(provider), [1, 2]);
+      expect(provider.isLoadingMore, isFalse);
+    });
+
+    test('새로고침이 실패해도 다음 페이지를 이어서 불러온다', () async {
+      var failing = false;
+      stubPages((page) async => failing ? throw Exception('offline') : pageOf(page));
+      final provider = await make();
+      await provider.fetchNext();
+
+      failing = true;
+      await provider.refresh(force: true);
+      expect(ids(provider), [1, 2, 3, 4]);
+
+      failing = false;
+      await provider.fetchNext();
+      expect(ids(provider), [1, 2, 3, 4, 5, 6]);
+    });
+
+    test('더 불러오기가 실패하면 자동 로드를 멈추고, 다시 시도해 성공하면 재개한다', () async {
+      var failing = false;
+      stubPages((page) async => failing ? throw Exception('offline') : pageOf(page));
+      final provider = await make();
+      expect(provider.canAutoLoadMore, isTrue);
+
+      failing = true;
+      await provider.fetchNext();
+      expect(provider.canAutoLoadMore, isFalse);
+      expect(provider.loadMoreError, isNotNull);
+
+      failing = false;
+      await provider.fetchNext();
+      expect(ids(provider), [1, 2, 3, 4]);
+      expect(provider.canAutoLoadMore, isTrue);
+      expect(provider.loadMoreError, isNull);
+    });
+
+    test('페이지 경계가 밀려 다시 온 항목은 한 번만 보여준다', () async {
+      stubPages((page) async => page == 0
+          ? pageOf(0)
+          : FestivalPreviewPage(items: [_preview(2), _preview(3)], hasMore: false));
+      final provider = await make();
+
+      await provider.fetchNext();
+
+      expect(ids(provider), [1, 2, 3]);
+    });
+
+    test('첫 로딩만 캐시를 쓰고, 새로고침과 더 불러오기는 서버에 묻는다', () async {
+      final forced = <bool>[];
+      stubPages((page) async {
+        forced.add(isForcedRefreshZone);
+        return pageOf(page);
+      });
+      final provider = await make();
+      await provider.fetchNext();
+      await provider.refresh(force: true);
+
+      expect(forced, [false, true, true]);
+    });
+
+    test('캐시로 받은 첫 목록은 화면 복귀 때 다시 불러온다', () async {
+      stubPages((page) async => FestivalPreviewPage(
+            items: [_preview(1)],
+            hasMore: false,
+            isFromCache: requestedPages.length == 1,
+          ));
+      final provider = await make();
+
+      await provider.refresh();
+      expect(requestedPages, [0, 0]);
+
+      await provider.refresh(); // 이번엔 서버에서 막 받은 목록이라 건너뛴다
+      expect(requestedPages, [0, 0]);
     });
   });
 

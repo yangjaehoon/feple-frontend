@@ -163,6 +163,46 @@ void main() {
   });
 
   // ───────────────────────────────────────────────────
+  // B-2. 바로 보여주는 기간 — getInstantSync
+  // ───────────────────────────────────────────────────
+  group('B-2. 바로 보여주는 기간 - getInstantSync', () {
+    const lists = [
+      'http://api/artists',
+      'http://api/festivals',
+      'http://api/festivals/page?page=0&size=20',
+      'http://api/notices?page=0',
+    ];
+
+    test('목록은 10분이 지나면 먼저 보여주지 않지만 오프라인용으로는 남긴다', () async {
+      for (final url in lists) {
+        await _putWithAge(url, ['옛 목록'], 11 * 60 * 1000);
+
+        expect(ApiCacheStore.getInstantSync(url), isNull, reason: url);
+        expect(await ApiCacheStore.get(url), ['옛 목록'], reason: url);
+      }
+    });
+
+    test('목록도 10분 안이면 바로 보여준다', () async {
+      for (final url in lists) {
+        await _putWithAge(url, ['목록'], 9 * 60 * 1000);
+        expect(ApiCacheStore.getInstantSync(url), ['목록'], reason: url);
+      }
+    });
+
+    test('상세와 페스티벌 라인업은 기존처럼 TTL 동안 바로 보여준다', () async {
+      const oneDay = 24 * 60 * 60 * 1000;
+      for (final url in [
+        'http://api/artists/1',
+        'http://api/festivals/1',
+        'http://api/festivals/1/artists',
+      ]) {
+        await _putWithAge(url, 'data', oneDay);
+        expect(ApiCacheStore.getInstantSync(url), 'data', reason: url);
+      }
+    });
+  });
+
+  // ───────────────────────────────────────────────────
   // C. 캐시 무효화 — invalidateFor
   // ───────────────────────────────────────────────────
   group('C. 캐시 무효화 - invalidateFor', () {
@@ -188,6 +228,28 @@ void main() {
       expect(ApiCacheStore.getSync('http://api/artists/5/follow'), isNull);
       expect(ApiCacheStore.getSync('http://api/users/10/following'), isNull);
       expect(ApiCacheStore.getSync('http://api/artists/5/songs'), isNotNull); // 유지
+    });
+
+    test('아티스트 팔로우 → 팔로워 수가 담긴 아티스트 목록·상세만 삭제', () async {
+      const deleted = ['http://api/artists', 'http://api/artists/5'];
+      const kept = [
+        'http://api/artists/6',
+        'http://api/artists/5/schedule',
+        'http://api/festivals/3/artists',
+        'http://api/festivals/5/artists',
+      ];
+      for (final url in [...deleted, ...kept]) {
+        await ApiCacheStore.put(url, 'data');
+      }
+
+      await ApiCacheStore.invalidateFor('http://api/artists/5/follow');
+
+      for (final url in deleted) {
+        expect(ApiCacheStore.getSync(url), isNull, reason: url);
+      }
+      for (final url in kept) {
+        expect(ApiCacheStore.getSync(url), isNotNull, reason: url);
+      }
     });
 
     test('게시글 스크랩 → scraped, scrapped, 상세 캐시 삭제', () async {

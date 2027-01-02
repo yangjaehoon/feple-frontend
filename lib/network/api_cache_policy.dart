@@ -2,7 +2,8 @@
 /// 캐시를 지우는지(무효화). 저장과 조회는 [ApiCacheStore](api_cache_store.dart)가 맡는다.
 ///
 /// 새 API를 추가할 때:
-/// - GET: 기본 TTL(7일)이 길면 [_ttlTable]에 행을 추가한다.
+/// - GET: 기본 TTL(7일)이 길면 [_ttlTable]에 행을 추가한다. 오프라인에서는 오래된
+///   값이라도 보여주고 싶으면 대신 [_instantTable]에 추가한다.
 /// - POST/PUT/PATCH/DELETE: 바뀌는 데이터를 보여주는 GET이 있으면
 ///   [_invalidationTable]에 행을 추가한다. 빠뜨리면 변경 후에도 옛 화면이 남는다.
 abstract final class ApiCachePolicy {
@@ -38,6 +39,29 @@ abstract final class ApiCachePolicy {
     return _defaultTtlMs;
   }
 
+  // 저장된 값을 서버 응답보다 먼저 보여줘도 되는 기간(ms). 새 항목이 계속 생기는
+  // 목록은 짧게 잡아 최대 7일 전 목록이 먼저 보이지 않게 한다. 이 기간이 지나도
+  // TTL 안이면 지우지 않고 오프라인일 때 쓴다. 표에 없으면 TTL과 같다.
+  static const _instantTable = <(List<String> patterns, int instantMs)>[
+    (
+      [
+        '/artists$exactPathMark',
+        '/festivals$exactPathMark',
+        '/festivals/page$exactPathMark',
+        '/notices$exactPathMark',
+      ],
+      10 * 60 * 1000,
+    ),
+  ];
+
+  /// 저장한 지 이 시간(ms) 안이면 서버 응답을 기다리지 않고 바로 보여준다.
+  static int instantMsFor(String url) {
+    for (final (patterns, instantMs) in _instantTable) {
+      if (patterns.any((p) => matches(url, p))) return instantMs;
+    }
+    return ttlMsFor(url);
+  }
+
   static const exactPathMark = r'$';
 
   // 뮤테이션 URL(path) → 무효화할 캐시 URL 패턴 테이블 — 위에서부터 첫 매치 우선.
@@ -57,8 +81,13 @@ abstract final class ApiCachePolicy {
     (RegExp(r'/festivals/(\d+)/artists/'),
         (m) => ['/festivals/${m.group(1)}/setlist']),
     (RegExp(r'/festivals$'), (_) => ['/festivals']),
-    (RegExp(r'/artists/(\d+)/follow'),
-        (m) => ['/artists/${m.group(1)}/follow', '/following']),
+    // 팔로워 수는 아티스트 목록과 상세 응답에 담긴다
+    (RegExp(r'/artists/(\d+)/follow'), (m) => [
+          '/artists/${m.group(1)}/follow',
+          '/following',
+          '/artists$exactPathMark',
+          '/artists/${m.group(1)}$exactPathMark',
+        ]),
     (RegExp(r'/artists/(\d+)/photos'),
         (m) => ['/artists/${m.group(1)}/photos']),
     (RegExp(r'/song-requests'), (_) => ['/song-requests']),
@@ -96,14 +125,21 @@ abstract final class ApiCachePolicy {
     return [];
   }
 
+  static final _endsWithId = RegExp(r'/\d+$');
+
   /// 무효화 패턴이 URL의 세그먼트 경계에서 매칭되는지 검사한다.
   /// `/posts/3`은 `/posts/3`·`/posts/3/liked`·`/posts/3?x`에는 매치되지만
   /// `/posts/30`에는 매치되지 않도록 — 단순 contains의 인접 숫자 오매치를 막는다.
-  /// [exactPathMark]로 끝나는 패턴은 하위 경로를 제외하고 그 경로에만 매치된다.
+  /// [exactPathMark]로 끝나는 패턴은 그 경로에만 매치된다 — 하위 경로도, 다른 자원에
+  /// 딸린 경로(`/artists$`에 대한 `/festivals/3/artists`)도 제외한다.
   static bool matches(String url, String pattern) {
     if (pattern.endsWith(exactPathMark)) {
-      return _pathOf(url).endsWith(
-          pattern.substring(0, pattern.length - exactPathMark.length));
+      final path = _pathOf(url);
+      final target =
+          pattern.substring(0, pattern.length - exactPathMark.length);
+      if (!path.endsWith(target)) return false;
+      final parent = path.substring(0, path.length - target.length);
+      return !_endsWithId.hasMatch(parent);
     }
     final idx = url.indexOf(pattern);
     if (idx < 0) return false;

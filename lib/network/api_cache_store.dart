@@ -114,7 +114,18 @@ class ApiCacheStore {
   }
 
   /// 동기 조회 — _mem → _prefs 순서.
-  static dynamic getSync(String url) {
+  static dynamic getSync(String url) => _lookup(url)?.data;
+
+  /// 서버 응답을 기다리지 않고 바로 보여줘도 될 만큼 최근에 저장된 값. 더 오래됐으면
+  /// null을 돌려주되 지우지 않는다 — 오프라인 폴백([get])에는 쓸 수 있다.
+  static dynamic getInstantSync(String url) {
+    final entry = _lookup(url);
+    if (entry == null) return null;
+    final age = DateTime.now().millisecondsSinceEpoch - entry.ts;
+    return age > ApiCachePolicy.instantMsFor(url) ? null : entry.data;
+  }
+
+  static _Entry? _lookup(String url) {
     // 1차: 메모리
     final e = _mem[url];
     if (e != null) {
@@ -122,7 +133,7 @@ class ApiCacheStore {
         _mem.remove(url);
       } else {
         _memPut(url, e); // LRU: 최근 사용으로 이동
-        return e.data;
+        return e;
       }
     }
 
@@ -138,8 +149,9 @@ class ApiCacheStore {
         prefs.remove(_key(url));
         return null;
       }
-      _memPut(url, _Entry(map['data'], ts));
-      return map['data'];
+      final entry = _Entry(map['data'], ts);
+      _memPut(url, entry);
+      return entry;
     } catch (_) {
       return null;
     }

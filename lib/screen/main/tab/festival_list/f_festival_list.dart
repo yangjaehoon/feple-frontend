@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/constant/festival_constants.dart';
+import 'package:feple/common/widget/w_scroll_to_top_button.dart';
 import 'package:feple/common/widget/w_suggestion_banner.dart';
 import 'package:feple/common/widget/w_surface_card.dart';
 import 'package:feple/screen/main/tab/festival_list/w_festival_list.dart';
@@ -111,7 +112,15 @@ class _FestivalListFragmentState extends State<FestivalListFragment> {
           selectedRegions,
           selectedAgeRestrictions,
         ),
-        if (_showScrollToTop) _buildScrollToTopButton(colors),
+        if (_showScrollToTop)
+          Positioned(
+            bottom: 20,
+            right: 16,
+            child: ScrollToTopButton(
+              controller: _scrollController,
+              heroTag: 'festivalScrollTop',
+            ),
+          ),
       ],
     );
   }
@@ -180,25 +189,6 @@ class _FestivalListFragmentState extends State<FestivalListFragment> {
 
     if (Platform.isIOS) return scrollView;
     return RefreshIndicator(onRefresh: onRefresh, color: colors.activate, child: scrollView);
-  }
-
-  Widget _buildScrollToTopButton(AbstractThemeColors colors) {
-    return Positioned(
-      bottom: 20,
-      right: 16,
-      child: FloatingActionButton.small(
-        heroTag: 'festivalScrollTop',
-        onPressed: () => _scrollController.animateTo(
-          0,
-          duration: AppDimens.animNormal,
-          curve: Curves.easeOut,
-        ),
-        backgroundColor: colors.surface,
-        foregroundColor: colors.textTitle,
-        elevation: 6,
-        child: const Icon(Icons.arrow_upward_rounded, size: 20),
-      ),
-    );
   }
 }
 

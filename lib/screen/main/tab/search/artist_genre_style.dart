@@ -19,3 +19,13 @@ String artistGenreLabel(String genre) => switch (genre) {
 /// 아티스트 목록에서 중복 없는 장르 목록을 정렬해 추출.
 List<String> extractArtistGenres(List<Artist> artists) =>
     artists.expand((a) => a.genres).toSet().toList()..sort();
+
+// "전체" 다음에 노출할 우선순위 — 나머지 장르는 그 뒤에 기존 정렬 순서대로 붙는다.
+const List<String> _genrePriorityOrder = ['Band', 'Indie', 'Hip-hop', 'R&B', 'Ballad'];
+
+/// 자주 찾는 장르를 앞에 두고 나머지는 원래 순서대로 잇는다.
+List<String> sortGenresByPriority(List<String> genres) {
+  final prioritized = _genrePriorityOrder.where(genres.contains);
+  final rest = genres.where((g) => !_genrePriorityOrder.contains(g));
+  return [...prioritized, ...rest];
+}

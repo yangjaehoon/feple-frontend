@@ -1,5 +1,5 @@
-import 'package:feple/common/data/preference/item/preference_item.dart';
 import 'package:feple/common/data/preference/prefs.dart';
+import 'package:feple/common/latest_list.dart';
 import 'package:feple/common/safe_change_notifier.dart';
 import 'package:feple/common/stale_tracker.dart';
 import 'package:feple/common/util/dio_error_helper.dart';
@@ -8,7 +8,7 @@ import 'package:feple/injection.dart';
 import 'package:feple/model/favorite_board.dart';
 import 'package:feple/model/followed_artist.dart';
 import 'package:feple/model/festival_model.dart';
-import 'package:feple/model/order_utils.dart';
+import 'package:feple/screen/main/tab/home/saved_order.dart';
 import 'package:feple/service/cache_prefetch_service.dart';
 import 'package:feple/service/festival_cache_service.dart';
 import 'package:feple/service/user_service.dart';
@@ -27,8 +27,8 @@ class HomeStateNotifier extends SafeChangeNotifier {
   final artistsChanges = ChangeNotifier();
   final festivalsChanges = ChangeNotifier();
 
-  final _artists = _LatestList<FollowedArtist>();
-  final _festivals = _LatestList<FestivalModel>();
+  final _artists = LatestList<FollowedArtist>();
+  final _festivals = LatestList<FestivalModel>();
 
   List<FollowedArtist>? get artists => _artists.items;
   List<FestivalModel>? get festivals => _festivals.items;
@@ -58,8 +58,21 @@ class HomeStateNotifier extends SafeChangeNotifier {
 
   final _staleness = StaleTracker(const Duration(minutes: 5));
 
-  List<int> artistOrder = [];
-  List<int> festivalOrder = [];
+  final _artistOrder = SavedOrder<FollowedArtist>((artist) => artist.id);
+  final _festivalOrder = SavedOrder<FestivalModel>(
+    (festival) => festival.id,
+    regroup: (ordered) => [
+      ...ordered.where((f) => !f.isEnded),
+      ...ordered.where((f) => f.isEnded),
+    ],
+  );
+
+  List<int> get artistOrder => _artistOrder.ids;
+  List<int> get festivalOrder => _festivalOrder.ids;
+
+  List<FollowedArtist>? get orderedArtists => _artistOrder.arrange(artists);
+  List<FestivalModel>? get orderedFestivals =>
+      _festivalOrder.arrange(festivals);
 
   int? userId;
 
@@ -114,12 +127,8 @@ class HomeStateNotifier extends SafeChangeNotifier {
     if (id == null) return null;
     final loadId = ++_latestLoadId;
 
-    final (artistOrd, festivalOrd) = await (
-      _loadOrder(_artistOrderKey),
-      _loadOrder(_festivalOrderKey),
-    ).wait;
-    artistOrder = artistOrd;
-    festivalOrder = festivalOrd;
+    _artistOrder.load(_artistOrderKey);
+    _festivalOrder.load(_festivalOrderKey);
 
     // 1단계: 캐시가 있으면 즉시 표시 (스플래시 프리패치 활용).
     if (!skipCachedRender) {
@@ -190,7 +199,7 @@ class HomeStateNotifier extends SafeChangeNotifier {
 
   void _onDataApplied() {
     if (!_isLoaded) return;
-    boards = _buildBoards(artists!, festivals!);
+    boards = buildFavoriteBoards(artists!, festivals!);
     error = null;
   }
 
@@ -276,69 +285,15 @@ class HomeStateNotifier extends SafeChangeNotifier {
   }
 
   Future<void> saveArtistOrder(List<int> order) async {
-    artistOrder = order;
-    await _persistOrder(_artistOrderKey, order, artistsChanges.notifyListeners);
+    _artistOrder.ids = order;
+    artistsChanges.notifyListeners();
+    await _artistOrder.persist(_artistOrderKey);
   }
 
   Future<void> saveFestivalOrder(List<int> order) async {
-    festivalOrder = order;
-    await _persistOrder(_festivalOrderKey, order, festivalsChanges.notifyListeners);
-  }
-
-  Future<void> _persistOrder(String key, List<int> order, VoidCallback notify) async {
-    notify();
-    try {
-      await StringListPreferenceItem(
-        key,
-        const [],
-      ).set(order.map((e) => e.toString()).toList());
-    } catch (e) {
-      // 화면에 반영된 순서는 이미 유효하므로 재로드 전까지는 문제없음 —
-      // 다음 실행 시 순서가 저장 전으로 되돌아갈 수 있음을 로그로만 남김
-      debugPrint('order persist error ($key): $e');
-    }
-  }
-
-  // artists/artistOrder(또는 festivals/festivalOrder) 레퍼런스가 바뀔 때만 재계산.
-  // boards 섹션이 두 Listenable을 merge해서 구독하므로, 한쪽만 바뀌어도 이 getter가
-  // 둘 다 다시 호출될 수 있어 불필요한 재계산을 막기 위한 캐싱.
-  final _artistOrderCache = _OrderCache<FollowedArtist>();
-  final _festivalOrderCache = _OrderCache<FestivalModel>();
-
-  List<FollowedArtist>? get orderedArtists {
-    final source = artists;
-    if (source == null) return null;
-    return _artistOrderCache.resolve(
-      source,
-      artistOrder,
-      () => applyOrder(source, artistOrder, (x) => x.id),
-    );
-  }
-
-  List<FestivalModel>? get orderedFestivals {
-    final source = festivals;
-    if (source == null) return null;
-    return _festivalOrderCache.resolve(source, festivalOrder, () {
-      final ordered = applyOrder(source, festivalOrder, (x) => x.id);
-      return [
-        ...ordered.where((f) => !f.isEnded),
-        ...ordered.where((f) => f.isEnded),
-      ];
-    });
-  }
-
-  @visibleForTesting
-  List<T> applyOrder<T>(List<T> items, List<int> order, int Function(T) getId) =>
-      reorderById(items, order, getId);
-
-  Future<List<int>> _loadOrder(String key) async {
-    // 저장값이 손상됐을 수 있으므로 파싱 불가 항목은 조용히 스킵 —
-    // int.parse는 던져서 loadData 전체(네트워크 로드 포함)를 실패시킴
-    final saved = StringListPreferenceItem(key, const []).get();
-    return saved
-        .map(int.tryParse)
-        .whereType<int>()
-        .toList();
+    _festivalOrder.ids = order;
+    festivalsChanges.notifyListeners();
+    await _festivalOrder.persist(_festivalOrderKey);
   }
 
   // record의 .wait는 원본 예외를 ParallelWaitError로 감싸 연결 오류를 구분할 수 없게
@@ -357,75 +312,4 @@ class HomeStateNotifier extends SafeChangeNotifier {
 
   Future<List<FestivalModel>> _fetchFestivals(int userId) async =>
       _userService.fetchLikedFestivals(userId);
-
-  List<FavoriteBoard> _buildBoards(
-    List<FollowedArtist> artists,
-    List<FestivalModel> festivals,
-  ) {
-    return [
-      ...artists.map(
-        (artist) => FavoriteBoard(
-          boardId: 'artist_${artist.id}',
-          type: FavoriteBoardType.artist,
-          entityId: artist.id,
-          entityName: artist.name,
-          entityNameEn: artist.nameEn,
-          imageUrl: artist.profileImageUrl,
-        ),
-      ),
-      ...festivals.map(
-        (festival) => FavoriteBoard(
-          boardId: 'festival_${festival.id}',
-          type: FavoriteBoardType.festival,
-          entityId: festival.id,
-          entityName: festival.title,
-          entityNameEn: festival.titleEn,
-          imageUrl: festival.posterUrl,
-        ),
-      ),
-    ];
-  }
-}
-
-/// 겹친 조회 중 가장 최근에 출발한 응답이 남도록 하는 목록.
-/// 나중 조회가 실패하면 먼저 출발한 응답이라도 반영한다.
-class _LatestList<T> {
-  List<T>? items;
-  int _lastRequest = 0;
-  int _appliedRequest = 0;
-
-  int startRequest() => ++_lastRequest;
-
-  /// 더 최근에 출발한 응답이 이미 반영돼 있으면 버리고 false를 돌려준다.
-  bool apply(int request, List<T> fetched) {
-    if (request <= _appliedRequest) return false;
-    _appliedRequest = request;
-    items = fetched;
-    return true;
-  }
-
-  void fillIfEmpty(List<T> cached) => items ??= cached;
-
-  /// 비우고, 이미 출발한 조회의 응답도 받지 않는다.
-  void reset() {
-    items = null;
-    _appliedRequest = _lastRequest;
-  }
-}
-
-/// source/order 레퍼런스가 이전과 동일하면 재계산 없이 캐시된 결과를 반환.
-/// [HomeStateNotifier.orderedArtists]/[orderedFestivals]에서 공용으로 사용.
-class _OrderCache<T> {
-  List<T>? _source;
-  List<int>? _order;
-  List<T>? _result;
-
-  List<T> resolve(List<T> source, List<int> order, List<T> Function() compute) {
-    if (identical(_source, source) && identical(_order, order)) {
-      return _result!;
-    }
-    _source = source;
-    _order = order;
-    return _result = compute();
-  }
 }

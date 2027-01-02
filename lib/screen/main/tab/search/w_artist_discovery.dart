@@ -3,7 +3,6 @@ import 'package:feple/common/common.dart';
 import 'package:feple/common/widget/w_selectable_chip.dart';
 import 'package:feple/common/widget/w_animated_list_item.dart';
 import 'package:feple/common/widget/w_error_state.dart';
-import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/common/widget/w_suggestion_banner.dart';
 import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/common/util/app_route.dart';
@@ -13,6 +12,7 @@ import 'package:feple/common/util/refresh_coordinator.dart';
 import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/search/artist_genre_style.dart';
 import 'package:feple/screen/main/tab/search/w_artist_card.dart';
+import 'package:feple/screen/main/tab/search/w_artist_discovery_skeleton.dart';
 import 'package:feple/screen/main/tab/search/w_artist_suggestion_sheet.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:flutter/material.dart';
@@ -104,13 +104,13 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
       future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return _buildSkeleton();
+          return const ArtistDiscoverySkeleton();
         }
         if (snapshot.hasError) {
           return ErrorState.network(snapshot.error!, onRetry: refresh);
         }
         final artists = snapshot.data ?? [];
-        final genres = _sortGenresByPriority(extractArtistGenres(artists));
+        final genres = sortGenresByPriority(extractArtistGenres(artists));
         // 새로고침으로 그 장르의 아티스트가 모두 사라졌으면 전체로 되돌린다
         final selected =
             genres.contains(_selectedGenre) ? _selectedGenre : null;
@@ -123,77 +123,6 @@ class ArtistDiscoverySectionState extends State<ArtistDiscoverySection>
           onRefreshFollowedIds: _loadFollowedIds,
         );
       },
-    );
-  }
-
-  Widget _buildSkeleton() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
-            child: SkeletonBox(width: 72, height: 20),
-          ),
-          const SizedBox(height: AppDimens.space10),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              children: List.generate(
-                4,
-                (_) => const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: SkeletonBox(
-                    width: 60,
-                    height: 36,
-                    borderRadius: BorderRadius.all(Radius.circular(20)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppDimens.space12),
-          _buildSkeletonGrid(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSkeletonGrid() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final colWidth = gridColumnWidth(constraints.maxWidth);
-          return Wrap(
-            spacing: 12,
-            runSpacing: 16,
-            children: List.generate(
-              6,
-              (_) => SizedBox(
-                width: colWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: const [
-                    AspectRatio(
-                      aspectRatio: 1.0,
-                      child: SkeletonBox(
-                        height: double.infinity,
-                        borderRadius: BorderRadius.all(Radius.circular(12)),
-                      ),
-                    ),
-                    SizedBox(height: AppDimens.space8),
-                    SkeletonBox(width: 60, height: 13),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 }
@@ -217,15 +146,6 @@ class _ArtistContent extends StatefulWidget {
 
   @override
   State<_ArtistContent> createState() => _ArtistContentState();
-}
-
-// 전체 다음에 노출할 우선순위 — 나머지 장르는 그 뒤에 기존 정렬 순서대로 붙는다.
-const List<String> _genrePriorityOrder = ['Band', 'Indie', 'Hip-hop', 'R&B', 'Ballad'];
-
-List<String> _sortGenresByPriority(List<String> genres) {
-  final prioritized = _genrePriorityOrder.where(genres.contains);
-  final rest = genres.where((g) => !_genrePriorityOrder.contains(g));
-  return [...prioritized, ...rest];
 }
 
 class _ArtistContentState extends State<_ArtistContent> with NavigationGuard {
@@ -330,9 +250,6 @@ class _ArtistContentState extends State<_ArtistContent> with NavigationGuard {
     );
   }
 }
-
-/// 3열 아티스트 그리드의 컬럼 폭 — 스켈레톤과 실제 그리드가 동일하게 사용.
-double gridColumnWidth(double maxWidth) => (maxWidth - 24) / 3;
 
 class _ArtistSuggestionBanner extends StatelessWidget {
   const _ArtistSuggestionBanner();

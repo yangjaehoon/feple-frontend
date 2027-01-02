@@ -8,6 +8,7 @@ import 'package:feple/common/widget/w_tap_scale.dart';
 import 'package:feple/model/festival_model.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/responsive_size.dart';
+import 'package:feple/common/widget/w_bottom_gradient_overlay.dart';
 import 'package:flutter/material.dart';
 
 class HomeFestivalsSection extends StatelessWidget {
@@ -143,35 +144,18 @@ class _FestivalItem extends StatelessWidget {
   }
 
   Widget _buildTitleOverlay(bool isEnglish) {
-    return Positioned(
-      bottom: 0,
-      left: 0,
-      right: 0,
-      // BackdropFilter(blur) 제거 — 스크롤 중 매 프레임 GPU offscreen 합성 유발
-      // LinearGradient만으로 가독성은 동일하게 유지
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.82),
-              Colors.black.withValues(alpha: 0.0),
-            ],
-          ),
+    return BottomGradientOverlay(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Text(
+        festival.displayTitle(isEnglish),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: AppDimens.fontSizeSm,
+          fontWeight: FontWeight.w700,
         ),
-        child: Text(
-          festival.displayTitle(isEnglish),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: AppDimens.fontSizeSm,
-            fontWeight: FontWeight.w700,
-          ),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
       ),
     );
   }

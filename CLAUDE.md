@@ -60,6 +60,7 @@ fvm flutter build appbundle --release  # Play Store 제출용 AAB 빌드
 - 위젯 파일에서 `AppColors.skyBlue` 직접 참조 금지 → `colors.activate` 사용; `AppColors.sunnyYellow` → `colors.accentColor` 사용 (그라디언트 배열·테마 정의 파일은 예외)
 - submit 버튼: `ElevatedButton` 직접 사용 금지 → `LoadingButton(label, onPressed, isLoading, backgroundColor: colors.activate)` — `lib/common/widget/w_loading_button.dart`
 - 바텀시트 드래그 핸들: `const BottomSheetHandle()` — `lib/common/widget/w_bottom_sheet_handle.dart`. `Container(width:40, height:4)` 직접 구현 금지
+- 맨 위로 버튼: `ScrollToTopButton(controller:, heroTag:)` — `lib/common/widget/w_scroll_to_top_button.dart`. 카드 사진 하단 이름 그라디언트: `BottomGradientOverlay(padding:, child:)` — `lib/common/widget/w_bottom_gradient_overlay.dart`. 인라인 구현 금지
 - 에러+재시도 UI: `ErrorState(message: ..., onRetry: ...)` — `lib/common/widget/w_error_state.dart`. Icon+Text+FilledButton 인라인 구현 금지
 - 파괴적 확인 다이얼로그: `showConfirmDialog(context, title:, content:, confirmLabel:)` — `lib/common/util/confirm_dialog.dart`. AlertDialog 인라인 구현 금지
 - S3 압축+업로드: `ImageUploadHelper.compressAndUpload(presignEndpoint, imageData)` 사용 — `lib/common/util/image_upload_helper.dart`. 서비스에서 직접 flutter_image_compress + http.put 구현 금지

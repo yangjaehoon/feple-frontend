@@ -13,6 +13,7 @@ import 'package:feple/common/util/post_cursor_controller_listener.dart';
 import 'package:feple/common/util/write_post_submit_handler.dart';
 import 'package:feple/common/widget/w_error_state.dart';
 import 'package:feple/common/widget/w_keyboard_dismiss.dart';
+import 'package:feple/common/widget/w_scroll_to_top_button.dart';
 import 'package:flutter/material.dart';
 import 'package:feple/screen/main/tab/community_board/board_search_controller.dart';
 import 'package:feple/screen/main/tab/community_board/post_detail_navigation.dart';
@@ -215,17 +216,9 @@ class _CommunityPostState extends State<CommunityPost>
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_showScrollTop) ...[
-          FloatingActionButton.small(
+          ScrollToTopButton(
+            controller: _scrollController,
             heroTag: 'scrollTop',
-            onPressed: () => _scrollController.animateTo(
-              0,
-              duration: AppDimens.animNormal,
-              curve: Curves.easeOut,
-            ),
-            backgroundColor: colors.surface,
-            foregroundColor: colors.textTitle,
-            elevation: 6,
-            child: const Icon(Icons.arrow_upward_rounded, size: 20),
           ),
           const SizedBox(height: AppDimens.space8),
         ],

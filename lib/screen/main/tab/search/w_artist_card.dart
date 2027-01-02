@@ -4,6 +4,9 @@ import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:flutter/material.dart';
 
+/// 3열 아티스트 그리드의 컬럼 폭 — 스켈레톤과 실제 그리드가 동일하게 사용.
+double gridColumnWidth(double maxWidth) => (maxWidth - 24) / 3;
+
 class ArtistCard extends StatelessWidget {
   final String? profileImageUrl;
   final String name;

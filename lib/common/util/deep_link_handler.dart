@@ -22,6 +22,9 @@ class DeepLinkHandler {
   static const _navigatorTimeout = Duration(seconds: 10);
 
   final AppLinks _appLinks;
+
+  /// 가장 최근 링크의 순번. 준비를 기다리는 사이 다른 링크를 누르면 마지막 것만 연다.
+  int _latestRequest = 0;
   StreamSubscription<Uri>? _subscription;
 
   /// 앱이 완전히 종료된 상태에서 링크로 처음 열린 경우와 실행 중에 링크를
@@ -29,10 +32,17 @@ class DeepLinkHandler {
   /// 이미 한 번 재생해주므로(app_links 네이티브 구현) getInitialLink()를
   /// 따로 호출하면 같은 링크가 두 번 처리(화면 중복 push)된다 — 호출하지 않는다.
   ///
+  /// 링크는 [ready]가 끝난 뒤에 연다. 저장된 로그인과 앱 설정을 읽기 전에 열면 로그인한
+  /// 사람에게 게스트용 화면이 뜨거나, 점검·강제 업데이트 화면 위에 콘텐츠가 올라간다.
+  /// 구독 자체는 일찍 해야 한다 — 플러그인은 구독 전에 온 링크를 첫 번째 것만 보관한다.
+  ///
   /// [canNavigate]가 false면(점검·강제 업데이트 화면) 그 위에 화면을 올리지 않고 링크를 버린다.
-  void init({required bool Function() canNavigate}) {
+  void init({
+    required Future<void> ready,
+    required bool Function() canNavigate,
+  }) {
     _subscription = _appLinks.uriLinkStream.listen(
-      (uri) => _handleUri(uri, canNavigate),
+      (uri) => _handleUri(uri, ready, canNavigate),
       onError: (e) => debugPrint('[DeepLink] 링크 스트림 오류: $e'),
     );
   }
@@ -41,7 +51,11 @@ class DeepLinkHandler {
     _subscription?.cancel();
   }
 
-  Future<void> _handleUri(Uri uri, bool Function() canNavigate) async {
+  Future<void> _handleUri(
+    Uri uri,
+    Future<void> ready,
+    bool Function() canNavigate,
+  ) async {
     // 카카오·구글 로그인 결과 URL도 여기로 온다. 인증 코드가 들어 있어 로그에도 남기지 않는다.
     if (uri.scheme != ContentType.deepLinkScheme) return;
     final type = _parseContentType(uri.host);
@@ -51,7 +65,10 @@ class DeepLinkHandler {
       return;
     }
 
+    final request = ++_latestRequest;
     try {
+      await ready;
+      if (request != _latestRequest) return;
       final screen = await resolveContentDestination(type, id);
       final nav = await _waitForNavigator();
       if (nav == null || !canNavigate()) {

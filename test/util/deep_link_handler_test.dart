@@ -66,7 +66,7 @@ void main() {
 
   // 꺼진 앱이 링크로 열리면 번역을 읽는 동안 Navigator가 아직 없다.
   testWidgets('화면이 준비되기 전에 온 링크도 준비된 뒤 해당 화면을 연다', (tester) async {
-    handler.init(canNavigate: () => canNavigate);
+    handler.init(ready: Future.value(), canNavigate: () => canNavigate);
     await tester.pumpWidget(const SizedBox());
     links.add(Uri.parse('feple://festival/10'));
     await tester.pump();
@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('실행 중에 온 링크는 바로 해당 화면을 연다', (tester) async {
-    handler.init(canNavigate: () => canNavigate);
+    handler.init(ready: Future.value(), canNavigate: () => canNavigate);
     await pumpApp(tester);
     observer.pushCount = 0;
 
@@ -90,9 +90,27 @@ void main() {
     expect(observer.pushCount, 1);
   });
 
+  testWidgets('시작 준비가 끝난 뒤에 열고, 그 사이 온 링크는 마지막 것만 연다', (tester) async {
+    final ready = Completer<void>();
+    handler.init(ready: ready.future, canNavigate: () => canNavigate);
+    await pumpApp(tester);
+    observer.pushCount = 0;
+
+    links.add(Uri.parse('feple://festival/11'));
+    links.add(Uri.parse('feple://festival/10'));
+    await tester.idle();
+    expect(observer.pushCount, 0);
+
+    ready.complete();
+    await tester.idle();
+    expect(observer.pushCount, 1);
+    verify(() => festivalService.fetchById(10)).called(1);
+    verifyNever(() => festivalService.fetchById(11));
+  });
+
   testWidgets('점검·강제 업데이트 화면 위에는 열지 않는다', (tester) async {
     canNavigate = false;
-    handler.init(canNavigate: () => canNavigate);
+    handler.init(ready: Future.value(), canNavigate: () => canNavigate);
     await pumpApp(tester);
     observer.pushCount = 0;
 
@@ -103,7 +121,7 @@ void main() {
   });
 
   testWidgets('모르는 링크는 무시한다', (tester) async {
-    handler.init(canNavigate: () => canNavigate);
+    handler.init(ready: Future.value(), canNavigate: () => canNavigate);
     await pumpApp(tester);
     observer.pushCount = 0;
 

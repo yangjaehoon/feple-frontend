@@ -171,7 +171,16 @@ class _MyAppState extends State<MyApp> {
     DioClient.onUserBanned = () => showBanDialog(userProvider);
     DioClient.onAgeVerificationRequired = () async =>
         userProvider.markAgeVerificationRequired();
-    unawaited(_startSession());
+    // 딥링크는 로그인/온보딩 상태와 무관하게 동작해야 하는데 App은 나이확인·
+    // 온보딩·점검 게이트 화면에서는 트리에 없다 — 그래서 App이 아니라 유일한
+    // MaterialApp을 갖는 이 위젯에서 초기화한다.
+    sl<DeepLinkHandler>().init(
+      ready: _startSession(),
+      canNavigate: () =>
+          mounted &&
+          !_appConfig.isUnderMaintenance &&
+          !_appConfig.requiresForceUpdate,
+    );
     // (QuickActionHandler.register()는 '.tr()'을 쓰는데 이 시점엔 EasyLocalization
     // 번역 로딩이 아직 안 끝나 원본 키가 그대로 나가는 문제가 실측으로 확인돼
     // app.dart의 App.initState()로 옮겼다 — App은 MaterialApp의 home이라
@@ -219,22 +228,7 @@ class _MyAppState extends State<MyApp> {
       FlutterNativeSplash.remove();
       _maybePromptRecommendedUpdate();
       _resumePushForSavedLogin();
-      _startDeepLinks();
     }
-  }
-
-  /// 공유 링크를 받기 시작한다. 로그인/온보딩 상태와 무관하게 동작해야 하는데 App은
-  /// 나이확인·온보딩 화면에서는 트리에 없어, 유일한 MaterialApp을 갖는 이 위젯이 맡는다.
-  ///
-  /// 저장된 로그인과 앱 설정을 읽은 뒤에 시작해야 한다 — 먼저 열면 로그인한 사람에게
-  /// 게스트용 화면이 뜨거나, 점검·강제 업데이트 화면 위에 콘텐츠가 올라간다. 그 전에
-  /// 온 링크는 플러그인이 갖고 있다가 구독할 때 준다.
-  void _startDeepLinks() {
-    if (!mounted) return;
-    sl<DeepLinkHandler>().init(canNavigate: () {
-      if (!mounted) return false;
-      return !_appConfig.isUnderMaintenance && !_appConfig.requiresForceUpdate;
-    });
   }
 
   /// 저장된 로그인으로 들어온 경우 푸시(앞화면 알림·알림 탭 이동·토큰 갱신)를

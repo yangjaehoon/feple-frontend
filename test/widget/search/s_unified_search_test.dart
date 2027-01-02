@@ -10,6 +10,7 @@ import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/model/post_model.dart';
+import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/search/artist_page/s_artist_page.dart';
 import 'package:feple/screen/main/tab/search/s_unified_search.dart';
 import 'package:feple/service/artist_follow_service.dart';
@@ -24,8 +25,10 @@ import 'package:feple/service/song_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class MockUserProvider extends Mock implements UserProvider {}
 class MockSearchService extends Mock implements SearchService {}
 class MockArtistFollowService extends Mock implements ArtistFollowService {}
 class MockArtistPhotoReadable extends Mock implements ArtistPhotoReadable {}
@@ -73,10 +76,14 @@ Future<void> _pump(WidgetTester tester) async {
       fallbackLocale: const Locale('ko'),
       path: 'assets/translations',
       useOnlyLangCode: true,
-      child: CustomThemeHolder(
-        theme: CustomTheme.light,
-        changeTheme: (_) {},
-        child: const MaterialApp(home: UnifiedSearchScreen()),
+      // 실제 앱처럼 최상위에 둔다 — 상세 화면의 팔로우 버튼이 로그인 상태를 지켜본다
+      child: ChangeNotifierProvider<UserProvider>.value(
+        value: MockUserProvider(),
+        child: CustomThemeHolder(
+          theme: CustomTheme.light,
+          changeTheme: (_) {},
+          child: const MaterialApp(home: UnifiedSearchScreen()),
+        ),
       ),
     ),
   );

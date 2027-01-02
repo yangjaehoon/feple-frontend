@@ -131,14 +131,14 @@ void main() {
     });
 
     test('markReadByPush는 탭한 푸시의 키로 읽음 처리를 요청한다', () async {
-      while (server.requestCount > 0) {
-        server.takeRequest();
-      }
       server.enqueue(httpCode: 204);
 
       await service.markReadByPush('push-key');
 
-      final request = server.takeRequest();
+      // 앞선 테스트들의 요청이 먼저 쌓여 있다 — requestCount는 꺼내도 줄지 않는 누적값
+      final requests =
+          List.generate(server.requestCount, (_) => server.takeRequest());
+      final request = requests.last;
       expect(request.method, 'PATCH');
       expect(request.uri.path, '/notifications/pushes/push-key/read');
     });

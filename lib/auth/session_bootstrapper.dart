@@ -24,9 +24,9 @@ class SessionBootstrapper {
   /// 절대 던지지 않는다 — 시작 경로에서 예외가 올라가면 스플래시가 남는다.
   Future<void> resolveIdentity() async {
     await _resolveUser();
-    // 앱이 꺼진 사이 푸시가 아이콘에 붙인 이전 계정의 숫자를 지운다 — 게스트는 개수를
-    // 조회하지 않아, 여기서 지우지 않으면 다시 로그인할 때까지 남는다
-    if (_userProvider.user == null) sl<NotificationCountNotifier>().clear();
+    if (_userProvider.user == null) {
+      unawaited(sl<NotificationCountNotifier>().clearIfSignedOut());
+    }
   }
 
   Future<void> _resolveUser() async {

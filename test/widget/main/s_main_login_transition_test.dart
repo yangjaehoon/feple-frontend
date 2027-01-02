@@ -16,8 +16,10 @@ import 'package:feple/screen/main/tab/community_board/f_community_board.dart';
 import 'package:feple/screen/main/tab/home/f_home.dart';
 import 'package:feple/screen/main/tab/search/f_search.dart';
 import 'package:feple/screen/main/tab/tab_item.dart';
+import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
@@ -200,6 +202,11 @@ void main() {
   });
 
   testWidgets('게스트로 앱에 돌아오면 이전 계정의 알림 숫자를 지운다', (tester) async {
+    // 저장된 로그인 토큰이 없는 기기
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+      (_) async => null,
+    );
     await _pumpMainScreen(tester, FakeUserProvider());
     when(() => mockNotificationCountable.getUnreadCount())
         .thenAnswer((_) async => 4);

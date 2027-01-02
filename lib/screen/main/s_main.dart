@@ -126,8 +126,7 @@ class MainScreenState extends State<MainScreen>
   void _refreshUnreadCount() {
     final countNotifier = sl<NotificationCountNotifier>();
     if (_userProvider?.user == null) {
-      // 로그아웃 때 서버 등록을 지우지 못했으면 이전 계정의 푸시가 아이콘에 숫자를 붙인다
-      countNotifier.clear();
+      unawaited(countNotifier.clearIfSignedOut());
       return;
     }
     unawaited(countNotifier.load(force: true));

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/widget/w_selectable_chip.dart';
@@ -211,12 +213,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     return Scaffold(
       backgroundColor: colors.backgroundMain,
       floatingActionButton:
-          _showScrollToTop
-              ? ScrollToTopButton(
-                  controller: _scrollController,
-                  heroTag: 'notifScrollTop',
-                )
-              : null,
+          _showScrollToTop ? _buildScrollToTopButton() : null,
       // AppBar/필터 칩은 각각 hasUnread·filter가 실제로 바뀔 때만 리빌드되도록
       // 별도 ValueNotifier로 구독 — 알림 하나를 읽음 처리할 때마다(다른 안 읽은
       // 알림이 남아있으면 hasUnread는 그대로) 화면 전체가 다시 그려지는 걸 방지
@@ -269,6 +266,20 @@ class _NotificationScreenState extends State<NotificationScreen> {
       );
     }
     return _buildNotificationList(colors);
+  }
+
+  // 스낵바가 버튼을 덮지 않도록 floatingActionButton 자리를 쓴다. 이 자리는 시스템
+  // 여백만 피하므로, 본문 뒤로 이어진 하단 탭이 보이는 동안은 그 높이만큼 더 올린다.
+  Widget _buildScrollToTopButton() {
+    final coveredHeight = MediaQuery.paddingOf(context).bottom -
+        MediaQuery.viewPaddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: max(0, coveredHeight)),
+      child: ScrollToTopButton(
+        controller: _scrollController,
+        heroTag: 'notifScrollTop',
+      ),
+    );
   }
 
   Widget _buildAppBar(AbstractThemeColors colors) {

@@ -154,13 +154,9 @@ class _HomeFragmentState extends State<HomeFragment> with NavigationGuard {
           ),
         ),
         if (_showScrollToTop)
-          Positioned(
-            bottom: 20,
-            right: 16,
-            child: ScrollToTopButton(
-              controller: _scrollController,
-              heroTag: 'homeScrollTop',
-            ),
+          PositionedScrollToTopButton(
+            controller: _scrollController,
+            heroTag: 'homeScrollTop',
           ),
       ],
     );

@@ -371,7 +371,7 @@ class ImageCollectionWidgetState extends State<ImageCollectionWidget>
             if (photo.isAnonymous)
               _buildBadge(
                 Icons.visibility_off_rounded,
-                'post_anonymous'.tr(),
+                'anonymous_tag'.tr(),
                 colors,
               ),
             if (photo.isAnonymous && photo.description.isNotEmpty)

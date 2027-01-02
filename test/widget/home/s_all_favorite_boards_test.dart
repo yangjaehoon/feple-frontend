@@ -127,7 +127,10 @@ void main() {
     await tester.pumpAndSettle();
     final sheet = tester.widget<BoardSettingsSheet>(find.byType(BoardSettingsSheet));
     sheet.onSave(['festival_1']);
+    // 시트에도 같은 key의 항목이 있으므로 닫고 확인한다
+    Navigator.pop(tester.element(find.byType(BoardSettingsSheet)));
     await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     expect(find.byKey(const ValueKey('festival_1')), findsOneWidget);
   });

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/common/theme/custom_theme.dart';
 import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/common/widget/w_error_state.dart';
@@ -118,6 +119,20 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('누른 푸시가 읽음 처리되면 열려 있는 목록을 다시 받는다', (tester) async {
+    when(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+        .thenAnswer((_) async => _page([]));
+    await pump(tester);
+    await tester.pump();
+    clearInteractions(mockService);
+
+    AppEvents.pushMarkedRead.value++;
+    await tester.pump();
+
+    verify(() => mockService.fetchPage(0, filter: any(named: 'filter')))
+        .called(1);
+  });
 
   group('NotificationScreen 로딩', () {
     testWidgets('로딩 중에는 스켈레톤을 보여준다', (tester) async {

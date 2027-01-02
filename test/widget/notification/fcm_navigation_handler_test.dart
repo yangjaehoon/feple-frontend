@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:feple/app.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/model/festival_model.dart';
 import 'package:feple/model/post_model.dart';
 import 'package:feple/screen/notification/fcm_navigation_handler.dart';
+import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/service/artist_service.dart';
 import 'package:feple/service/festival_service.dart';
+import 'package:feple/service/notification_countable.dart';
+import 'package:feple/service/notification_feedable.dart';
 import 'package:feple/service/post_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +22,10 @@ class MockFestivalService extends Mock implements FestivalService {}
 class MockPostService extends Mock implements PostService {}
 
 class MockArtistService extends Mock implements ArtistService {}
+
+class MockNotificationFeedable extends Mock implements NotificationFeedable {}
+
+class MockNotificationCountable extends Mock implements NotificationCountable {}
 
 class _RecordingObserver extends NavigatorObserver {
   int pushCount = 0;
@@ -201,5 +211,78 @@ void main() {
 
     verifyNever(() => mockFestivalService.fetchById(any()));
     expect(observer.pushCount, 1);
+  });
+
+  group('누른 알림 읽음 처리', () {
+    late MockNotificationFeedable notifications;
+    late MockNotificationCountable unreadCount;
+
+    setUp(() {
+      notifications = MockNotificationFeedable();
+      unreadCount = MockNotificationCountable();
+      when(() => notifications.markReadByPush(any())).thenAnswer((_) async {});
+      when(() => unreadCount.getUnreadCount()).thenAnswer((_) async => 2);
+      when(() => mockFestivalService.fetchById(10))
+          .thenAnswer((_) async => _festival(10));
+      sl.registerSingleton<NotificationFeedable>(notifications);
+      sl.registerSingleton<NotificationCountable>(unreadCount);
+      sl.registerSingleton<NotificationCountNotifier>(NotificationCountNotifier());
+    });
+
+    tearDown(() {
+      sl.unregister<NotificationCountNotifier>();
+      sl.unregister<NotificationCountable>();
+      sl.unregister<NotificationFeedable>();
+    });
+
+    testWidgets('읽음 처리한 뒤 벨 숫자를 다시 읽는다', (tester) async {
+      await pumpNavHost(tester);
+
+      await handler.navigate(
+          {'type': 'NEW_FESTIVAL', 'linkId': '10', 'pushKey': 'push-key'});
+
+      verifyInOrder([
+        () => notifications.markReadByPush('push-key'),
+        () => unreadCount.getUnreadCount(),
+      ]);
+      expect(observer.pushCount, 1);
+    });
+
+    testWidgets('키가 없는 푸시면 요청하지 않는다', (tester) async {
+      await pumpNavHost(tester);
+
+      await handler.navigate(
+          {'type': 'NEW_FESTIVAL', 'linkId': '10', 'pushKey': ''});
+
+      verifyNever(() => notifications.markReadByPush(any()));
+      expect(observer.pushCount, 1);
+    });
+
+    testWidgets('읽음 처리에 실패해도 화면은 열린다', (tester) async {
+      await pumpNavHost(tester);
+      when(() => notifications.markReadByPush(any()))
+          .thenAnswer((_) async => throw Exception('network'));
+
+      await handler.navigate({'type': 'ADMIN_BROADCAST', 'pushKey': 'push-key'});
+
+      expect(observer.pushCount, 1);
+      verifyNever(() => unreadCount.getUnreadCount());
+    });
+
+    testWidgets('읽음 처리가 느려도 알림 목록을 바로 열고, 끝나면 목록에 알린다', (tester) async {
+      await pumpNavHost(tester);
+      final request = Completer<void>();
+      when(() => notifications.markReadByPush(any()))
+          .thenAnswer((_) => request.future);
+      final signalsBefore = AppEvents.pushMarkedRead.value;
+
+      await handler.navigate({'type': 'ADMIN_BROADCAST', 'pushKey': 'push-key'});
+      expect(observer.pushCount, 1);
+      expect(AppEvents.pushMarkedRead.value, signalsBefore);
+
+      request.complete();
+      await tester.idle();
+      expect(AppEvents.pushMarkedRead.value, signalsBefore + 1);
+    });
   });
 }

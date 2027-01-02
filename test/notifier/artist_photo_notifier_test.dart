@@ -198,6 +198,23 @@ void main() {
       expect(notifier.errorKey, isNull);
     });
 
+    test('삭제 전에 출발한 조회가 늦게 와도 지운 사진이 되살아나지 않는다', () async {
+      final both = [_photo(id: 1), _photo(id: 2)];
+      when(() => mockService.fetchPhotos(1)).thenAnswer((_) async => both);
+      await notifier.loadPhotos();
+      final old = Completer<List<ArtistPhoto>>();
+      when(() => mockService.fetchPhotos(1)).thenAnswer((_) => old.future);
+      final refresh = notifier.loadPhotos();
+      when(() => mockService.deletePhoto(1, 1)).thenAnswer((_) async {});
+      when(() => mockService.fetchPhotos(1)).thenThrow(Exception('network'));
+
+      await notifier.deletePhoto(1);
+      old.complete(both);
+      await refresh;
+
+      expect(notifier.photos.single.photoId, 2);
+    });
+
     test('삭제 실패 시 errorKey 설정', () async {
       when(() => mockService.deletePhoto(1, 1)).thenThrow(Exception('err'));
 

@@ -40,12 +40,15 @@ class ArtistFollowNotifier extends SafeChangeNotifier {
   }
 
   /// 계정이 바뀌면 이전 계정의 팔로우 여부를 버리고 다시 확인한다.
+  /// didChangeDependencies에서 불러 곧바로 다시 그려지므로 여기서는 알리지 않는다
+  /// (빌드 중에 알리면 예외가 난다).
   void updateUser(int? userId) {
     final changed = _userIdSet && _userId != userId;
     _userId = userId;
     _userIdSet = true;
     if (!changed) return;
     _statusLoaded = false;
+    isFollowed = false;
     unawaited(init());
   }
 
@@ -110,14 +113,19 @@ class ArtistFollowNotifier extends SafeChangeNotifier {
       // 화면을 이미 나갔어도 홈 목록에는 반영돼야 하므로 위젯이 아니라 여기서 알린다
       AppEvents.artistFollowChanged.value++;
     } catch (e) {
-      isFollowed = !wanted;
-      followCount = prevCount;
+      // 보내는 사이 계정이 바뀌었으면 되돌릴 값도 이전 계정 것이다
+      if (_statusLoaded) {
+        isFollowed = !wanted;
+        followCount = prevCount;
+      }
       debugPrint('[FollowNotifier] toggle error: $e');
       rethrow;
     } finally {
       _isSending = false;
       _loadId++; // 반영되기 전 값을 읽었을 수 있는 조회를 버린다
       _pendingLoad = null;
+      // 보내는 사이 계정이 바뀌었으면 그때 시작한 조회도 버려졌으므로 다시 확인한다
+      if (!_statusLoaded) unawaited(init());
     }
   }
 }

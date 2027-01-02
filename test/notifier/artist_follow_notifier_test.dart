@@ -165,6 +165,37 @@ void main() {
       expect(notifier.followCount, 101);
     });
 
+    test('요청을 보내는 사이 로그아웃되면 이전 계정 상태로 되돌리지 않고 다시 확인한다', () async {
+      notifier.updateUser(7);
+      stubStatus(followed: true);
+      await notifier.init();
+      final sending = Completer<void>();
+      when(() => mockService.unfollow(42)).thenAnswer((_) => sending.future);
+      final toggled = expectLater(notifier.toggle(), throwsException);
+      await pumpEventQueue();
+
+      stubStatus(followed: false, count: 130);
+      notifier.updateUser(null);
+      sending.completeError(Exception('401'));
+      await toggled;
+      await pumpEventQueue();
+
+      expect(notifier.isFollowed, false);
+      expect(notifier.followCount, 130);
+    });
+
+    test('계정이 바뀌면 새 상태 조회가 실패해도 이전 계정의 팔로우 표시를 남기지 않는다', () async {
+      notifier.updateUser(7);
+      stubStatus(followed: true);
+      await notifier.init();
+      when(() => mockService.getFollowStatus(42)).thenThrow(Exception('network'));
+
+      notifier.updateUser(null);
+      await pumpEventQueue();
+
+      expect(notifier.isFollowed, false);
+    });
+
     test('계정이 바뀌면 팔로우 여부를 다시 확인한다', () async {
       notifier.updateUser(null);
       stubStatus(followed: false);

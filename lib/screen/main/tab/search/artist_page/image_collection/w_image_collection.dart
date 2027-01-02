@@ -80,28 +80,29 @@ class ImageCollectionWidgetState extends State<ImageCollectionWidget>
     if (confirmed) unawaited(_notifier.deletePhoto(photoId));
   }
 
-  Future<String?> _updatePhoto(int photoId, String title, String desc) async {
-    final errorKey = await _notifier.updatePhoto(photoId, title, desc);
-    // 저장 중에 시트를 끌어내려 닫았으면 시트가 실패를 안내할 수 없다
-    if (errorKey != null && mounted && !_isSheetOpen) {
-      context.showErrorSnackbar(errorKey.tr());
-    }
-    return errorKey;
-  }
-
   void _showEditBottomSheet(ArtistPhoto photo) {
     if (_isSheetOpen) return;
     _isSheetOpen = true;
+    // 다른 사진의 수정 시트가 새로 열릴 수 있어 이 시트의 상태를 따로 둔다
+    var isThisSheetOpen = true;
     showAppBottomSheet(
       context,
       useRootNavigator: true,
       builder: (_) => EditPhotoSheet(
         artistId: widget.artistId,
         photo: photo,
-        onSave: (newTitle, newDesc) =>
-            _updatePhoto(photo.photoId, newTitle, newDesc),
+        onSave: (newTitle, newDesc) async {
+          final errorKey =
+              await _notifier.updatePhoto(photo.photoId, newTitle, newDesc);
+          // 저장 중에 시트를 끌어내려 닫았으면 시트가 실패를 안내할 수 없다
+          if (errorKey != null && mounted && !isThisSheetOpen) {
+            context.showErrorSnackbar(errorKey.tr());
+          }
+          return errorKey;
+        },
       ),
     ).whenComplete(() {
+      isThisSheetOpen = false;
       if (mounted) _isSheetOpen = false;
     });
   }

@@ -47,6 +47,9 @@ class ArtistPhotoNotifier extends SafeChangeNotifier {
     return List.unmodifiable(next);
   }
 
+  /// 삭제·수정을 목록에 직접 반영할 때, 그 전에 출발한 조회가 되돌리지 못하게 한다.
+  void _discardEarlierLoads() => _appliedRequest = _lastRequest + 1;
+
   Future<void> loadPhotos() => _load(notifyFailure: true);
 
   Future<void> _load({required bool notifyFailure}) async {
@@ -114,6 +117,7 @@ class ArtistPhotoNotifier extends SafeChangeNotifier {
     if (!_pendingDeletes.add(photoId)) return;
     try {
       await _photoService.deletePhoto(artistId, photoId);
+      _discardEarlierLoads();
       _photos = List.unmodifiable(_photos.where((p) => p.photoId != photoId));
       safeNotify();
       await _load(notifyFailure: false); // 삭제는 성공했으므로 재조회 실패는 알리지 않는다
@@ -142,6 +146,7 @@ class ArtistPhotoNotifier extends SafeChangeNotifier {
     } finally {
       _pendingUpdates.remove(photoId);
     }
+    _discardEarlierLoads();
     final index = _photos.indexWhere((p) => p.photoId == photoId);
     if (index != -1) {
       _photos = _replacedAt(

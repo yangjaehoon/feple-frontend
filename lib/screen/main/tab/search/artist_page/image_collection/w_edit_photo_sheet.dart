@@ -124,28 +124,30 @@ class _EditPhotoSheetState extends State<EditPhotoSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(
             20, 12, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Center(child: BottomSheetHandle()),
-          const SizedBox(height: AppDimens.space12),
-          Text(
-            'photo_edit_title'.tr(),
-            style: TextStyle(
-              fontSize: AppDimens.fontSizeXxl,
-              fontWeight: FontWeight.w800,
-              color: colors.textTitle,
-            ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(child: BottomSheetHandle()),
+              const SizedBox(height: AppDimens.space12),
+              Text(
+                'photo_edit_title'.tr(),
+                style: TextStyle(
+                  fontSize: AppDimens.fontSizeXxl,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textTitle,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space16),
+              _buildTitleField(colors),
+              const SizedBox(height: AppDimens.space12),
+              _buildFestivalDropdown(),
+              const SizedBox(height: AppDimens.space16),
+              if (_saveErrorKey != null) _buildSaveError(colors),
+              _buildSaveButton(colors),
+            ],
           ),
-          const SizedBox(height: AppDimens.space16),
-          _buildTitleField(colors),
-          const SizedBox(height: AppDimens.space12),
-          _buildFestivalDropdown(),
-          const SizedBox(height: AppDimens.space16),
-          if (_saveErrorKey != null) _buildSaveError(colors),
-          _buildSaveButton(colors),
-        ],
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:feple/common/theme/custom_theme_holder.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/festival_model.dart';
 import 'package:feple/model/festival_preview_page.dart';
+import 'package:feple/provider/user_provider.dart';
 import 'package:feple/screen/main/tab/home/s_liked_festivals.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/screen/onboarding/s_festival_pick.dart';
@@ -12,10 +13,12 @@ import 'package:feple/service/festival_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class MockFestivalService extends Mock implements FestivalService {}
 class MockFestivalInteractionService extends Mock implements FestivalInteractionService {}
+class MockUserProvider extends Mock implements UserProvider {}
 
 FestivalModel _festival({
   int id = 1,
@@ -57,6 +60,9 @@ Future<void> _pump(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
+  final userProvider = MockUserProvider();
+  when(() => userProvider.currentUserId).thenReturn(1);
+
   await tester.pumpWidget(
     EasyLocalization(
       supportedLocales: const [Locale('ko'), Locale('en')],
@@ -64,7 +70,9 @@ Future<void> _pump(
       fallbackLocale: const Locale('ko'),
       path: 'assets/translations',
       useOnlyLangCode: true,
-      child: CustomThemeHolder(
+      child: ChangeNotifierProvider<UserProvider>.value(
+        value: userProvider,
+        child: CustomThemeHolder(
         theme: CustomTheme.light,
         changeTheme: (_) {},
         child: MaterialApp(
@@ -87,6 +95,7 @@ Future<void> _pump(
             ),
           ),
         ),
+      ),
       ),
     ),
   );
@@ -237,7 +246,7 @@ void main() {
             ],
             hasMore: false,
           ));
-      when(() => mockFestivalInteractionService.toggleLike(9)).thenAnswer((_) async {});
+      when(() => mockFestivalInteractionService.like(9)).thenAnswer((_) async {});
 
       await _pump(tester, festivals: [_festival(ended: true)]);
       await tester.tap(find.text('home_add_festivals_cta'.tr()));
@@ -252,7 +261,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
-      verify(() => mockFestivalInteractionService.toggleLike(9)).called(1);
+      verify(() => mockFestivalInteractionService.like(9)).called(1);
       expect(find.byType(FestivalPickScreen), findsNothing);
       expect(find.byType(LikedFestivalsScreen), findsNothing);
       expect(find.text('fakeHomeOpenButton'), findsOneWidget);

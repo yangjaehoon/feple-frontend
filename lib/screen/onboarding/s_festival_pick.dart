@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
 import 'package:feple/common/constant/app_dimensions.dart';
+import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/util/future_refreshable.dart';
 import 'package:feple/common/widget/w_async_content_builder.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
@@ -10,9 +11,12 @@ import 'package:feple/common/widget/w_loading_button.dart';
 import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/festival_preview.dart';
+import 'package:feple/screen/onboarding/pick_submission.dart';
 import 'package:feple/screen/onboarding/w_onboarding_progress_dots.dart';
+import 'package:feple/screen/onboarding/w_pick_added_badge.dart';
 import 'package:feple/service/festival_interaction_service.dart';
 import 'package:feple/service/festival_service.dart';
+import 'package:feple/service/user_service.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:flutter/material.dart';
 
@@ -22,13 +26,6 @@ import 'package:flutter/material.dart';
 // 상한을 넉넉히 잡는 쪽을 택했다 — "다가오는 페스티벌"은 시간상 자연히 개수가
 // 제한되는 데이터라 이 상한을 넘길 가능성이 낮다는 전제.
 const upcomingFestivalsFetchSize = 100;
-
-// 제출 시 좋아요 요청 동시 실행 상한. 선택분을 전부 병렬로 쏘면 같은 유저의
-// 다중 festival_like INSERT가 서버에서 겹쳐 MySQL 갭 락 데드락이 나므로 소수로
-// 제한한다. 순수 순차보다 다수 선택 시 지연이 작고, 첫 실패 후엔 다음 묶음을
-// 시작하지 않아 서버 장애 시 대기 시간도 짧다. (백엔드도 갭 락 회피가 적용돼
-// 있어 3 동시는 안전하다.)
-const _festivalLikeConcurrency = 3;
 
 /// 페스티벌 좋아요 선택 화면 — 온보딩 흐름에서는 부모(OnboardingScreen)가
 /// 개수를 확인하려고 미리 받아온 목록을 [initialFestivals]로 그대로 넘겨받아
@@ -57,9 +54,9 @@ class FestivalPickScreen extends StatefulWidget {
 }
 
 class _FestivalPickScreenState extends State<FestivalPickScreen>
-    with FutureRefreshable<List<FestivalPreview>, FestivalPickScreen> {
-  final Set<int> _selectedIds = {};
-  bool _isSubmitting = false;
+    with
+        FutureRefreshable<List<FestivalPreview>, FestivalPickScreen>,
+        PickSubmission<FestivalPickScreen> {
   bool _initialFestivalsConsumed = false;
 
   @override
@@ -73,51 +70,30 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
         .then((page) => page.items);
   }
 
-  Future<void> _submit() async {
-    if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
-    // toggleLike는 호출할 때마다 좋아요 상태가 뒤집히는 순수 토글이라(멱등 아님),
-    // 실패한 항목만 남기고 성공한 항목은 선택 목록에서 제거해야 재시도 시
-    // 이미 성공한 좋아요가 다시 눌려서 취소되는 걸 막을 수 있다.
-    //
-    // _festivalLikeConcurrency개씩 묶어 보낸다: 전부 병렬이면 갭 락 데드락,
-    // 순수 순차면 다수 선택 시 느리다. 첫 실패가 나면 다음 묶음은 시작하지 않고
-    // (같은 서버/네트워크 상태면 나머지도 실패) 이미 성공한 항목만 남긴 채 종료 —
-    // 나머지는 재시도로 커버된다.
-    final targets = _selectedIds.toList();
-    Object? firstError;
-    for (var i = 0; i < targets.length && firstError == null; i += _festivalLikeConcurrency) {
-      if (!mounted) return;
-      final chunk = targets.skip(i).take(_festivalLikeConcurrency);
-      final settled = await Future.wait(chunk.map((id) async {
-        try {
-          await sl<FestivalInteractionService>().toggleLike(id);
-          return id; // 성공한 id
-        } catch (e) {
-          firstError ??= e;
-          debugPrint('[FestivalPick] festival like failed ($id): $e');
-          return null;
-        }
-      }));
-      for (final id in settled) {
-        if (id != null) _selectedIds.remove(id);
-      }
-    }
-    if (firstError != null) {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-        context.showErrorSnackbar('onboarding_festival_like_failed'.tr());
-      }
-      return;
-    }
-    if (targets.isNotEmpty) AppEvents.festivalLikeChanged.value++;
-    if (!mounted) return;
-    try {
-      await widget.onComplete(targets.isNotEmpty);
-    } catch (e) {
-      debugPrint('[FestivalPick] onComplete failed: $e');
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+  // 찜한 목록은 다른 기기에서도 바뀌므로 저장된 응답이 아니라 서버 기준으로 읽는다.
+  @override
+  Future<Set<int>> fetchAddedIds(int userId) async {
+    final liked = await withForcedRefresh(
+      () => sl<UserService>().fetchLikedFestivals(userId),
+    );
+    return liked.map((f) => f.id).toSet();
+  }
+
+  @override
+  Future<void> addItem(int id) => sl<FestivalInteractionService>().like(id);
+
+  @override
+  void notifyAdded() => AppEvents.festivalLikeChanged.value++;
+
+  @override
+  String get addFailedMessageKey => 'onboarding_festival_like_failed';
+
+  @override
+  Future<void> completePick(bool hasAdded) => widget.onComplete(hasAdded);
+
+  void _retry() {
+    refresh();
+    loadAddedIds();
   }
 
   @override
@@ -180,7 +156,7 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
         child: ErrorState.network(
           error ?? Exception('unknown'),
           operationErrorKey: 'onboarding_festival_pick_load_failed',
-          onRetry: refresh,
+          onRetry: _retry,
         ),
       ),
       emptyBuilder: (_) => Center(
@@ -200,17 +176,11 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
         itemCount: festivals.length,
         itemBuilder: (_, index) {
           final festival = festivals[index];
-          final selected = _selectedIds.contains(festival.id);
           return _FestivalSelectCard(
             festival: festival,
-            selected: selected,
-            onTap: () => setState(() {
-              if (selected) {
-                _selectedIds.remove(festival.id);
-              } else {
-                _selectedIds.add(festival.id);
-              }
-            }),
+            selected: selectedIds.contains(festival.id),
+            added: addedIds.contains(festival.id),
+            onTap: toggleCallbackFor(festival.id),
           );
         },
       ),
@@ -245,7 +215,7 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
   }
 
   Widget _buildBottomBar(AbstractThemeColors colors) {
-    final count = _selectedIds.length;
+    final count = selectedIds.length;
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
       decoration: BoxDecoration(
@@ -278,8 +248,8 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
             label: count == 0
                 ? 'onboarding_pick_skip'.tr()
                 : 'onboarding_start'.tr(),
-            onPressed: _submit,
-            isLoading: _isSubmitting,
+            onPressed: submit,
+            isLoading: isSubmitting,
             backgroundColor: colors.activate,
             borderRadius: AppDimens.shapeButton,
           ),
@@ -294,11 +264,13 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
 class _FestivalSelectCard extends StatelessWidget {
   final FestivalPreview festival;
   final bool selected;
-  final VoidCallback onTap;
+  final bool added;
+  final VoidCallback? onTap;
 
   const _FestivalSelectCard({
     required this.festival,
     required this.selected,
+    required this.added,
     required this.onTap,
   });
 
@@ -338,6 +310,10 @@ class _FestivalSelectCard extends StatelessWidget {
               ),
             ),
           ),
+          if (added)
+            Positioned.fill(
+              child: PickAddedBadge(label: 'onboarding_already_liked'.tr()),
+            ),
           if (selected)
             Positioned(
               top: 6,

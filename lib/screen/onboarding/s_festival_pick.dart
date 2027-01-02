@@ -1,23 +1,19 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:feple/common/app_events.dart';
 import 'package:feple/common/common.dart';
-import 'package:feple/common/constant/app_dimensions.dart';
 import 'package:feple/common/util/forced_refresh.dart';
 import 'package:feple/common/util/future_refreshable.dart';
 import 'package:feple/common/widget/w_async_content_builder.dart';
 import 'package:feple/common/widget/w_empty_state.dart';
 import 'package:feple/common/widget/w_error_state.dart';
-import 'package:feple/common/widget/w_loading_button.dart';
-import 'package:feple/common/widget/w_skeleton_box.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/festival_preview.dart';
 import 'package:feple/screen/onboarding/pick_submission.dart';
-import 'package:feple/screen/onboarding/w_onboarding_progress_dots.dart';
-import 'package:feple/screen/onboarding/w_pick_added_badge.dart';
+import 'package:feple/screen/onboarding/w_pick_card.dart';
+import 'package:feple/screen/onboarding/w_pick_grid.dart';
+import 'package:feple/screen/onboarding/w_pick_scaffold.dart';
 import 'package:feple/service/festival_interaction_service.dart';
 import 'package:feple/service/festival_service.dart';
 import 'package:feple/service/user_service.dart';
-import 'package:feple/common/util/responsive_size.dart';
 import 'package:flutter/material.dart';
 
 // 페스티벌 선택 화면(온보딩 진입/홈에서의 독립 진입 모두)이 한 번에 조회하는
@@ -57,6 +53,12 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
     with
         FutureRefreshable<List<FestivalPreview>, FestivalPickScreen>,
         PickSubmission<FestivalPickScreen> {
+  static const _gridLayout = PickGridLayout(
+    columns: 2,
+    cardAspectRatio: 0.56,
+    imageAspectRatio: 2 / 3,
+  );
+
   bool _initialFestivalsConsumed = false;
 
   @override
@@ -98,60 +100,23 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Scaffold(
-      backgroundColor: colors.backgroundMain,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(colors),
-            Expanded(child: _buildGrid()),
-            _buildBottomBar(colors),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(AbstractThemeColors colors) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.progressDotIndex != null) ...[
-            buildOnboardingProgressDots(colors, activeIndex: widget.progressDotIndex!),
-            const SizedBox(height: AppDimens.space24),
-          ],
-          Text(
-            'onboarding_festival_pick_title'.tr(),
-            style: TextStyle(
-              fontSize: AppDimens.fontSizeDisplay,
-              fontWeight: FontWeight.w800,
-              color: colors.textTitle,
-              height: 1.3,
-            ),
-          ),
-          const SizedBox(height: AppDimens.space8),
-          Text(
-            'onboarding_festival_pick_subtitle'.tr(),
-            style: TextStyle(
-              fontSize: AppDimens.fontSizeMd,
-              color: colors.textSecondary,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: AppDimens.space20),
-        ],
-      ),
+    final count = selectedIds.length;
+    return PickScaffold(
+      title: 'onboarding_festival_pick_title'.tr(),
+      subtitle: 'onboarding_festival_pick_subtitle'.tr(),
+      progressDotIndex: widget.progressDotIndex,
+      selectedCount: count,
+      selectedLabel: 'onboarding_festival_pick_selected'.tr(args: ['$count']),
+      isSubmitting: isSubmitting,
+      onSubmit: submit,
+      child: _buildGrid(),
     );
   }
 
   Widget _buildGrid() {
     return AsyncContentBuilder<List<FestivalPreview>>(
       future: future,
-      loadingBuilder: (_) => _buildSkeleton(),
+      loadingBuilder: (_) => const PickGridSkeleton(layout: _gridLayout),
       errorBuilder: (error) => Center(
         child: ErrorState.network(
           error ?? Exception('unknown'),
@@ -165,200 +130,25 @@ class _FestivalPickScreenState extends State<FestivalPickScreen>
           title: 'no_upcoming_festivals'.tr(),
         ),
       ),
-      builder: (_, festivals) => GridView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 12,
-          childAspectRatio: 0.56,
-        ),
+      builder: (_, festivals) => PickGrid(
+        layout: _gridLayout,
         itemCount: festivals.length,
-        itemBuilder: (_, index) {
-          final festival = festivals[index];
-          return _FestivalSelectCard(
-            festival: festival,
-            selected: selectedIds.contains(festival.id),
-            added: addedIds.contains(festival.id),
-            onTap: toggleCallbackFor(festival.id),
-          );
-        },
+        itemBuilder: (_, index) => _buildCard(festivals[index]),
       ),
     );
   }
 
-  Widget _buildSkeleton() {
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 16,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.56,
-      ),
-      itemCount: 6,
-      itemBuilder: (_, _) => Column(
-        children: const [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: SkeletonBox(
-              height: double.infinity,
-              borderRadius: BorderRadius.all(Radius.circular(12)),
-            ),
-          ),
-          SizedBox(height: AppDimens.space8),
-          SkeletonBox(width: 56, height: 13),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomBar(AbstractThemeColors colors) {
-    final count = selectedIds.length;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 36),
-      decoration: BoxDecoration(
-        color: colors.backgroundMain,
-        border: Border(top: BorderSide(color: colors.listDivider)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (count > 0) ...[
-            AnimatedContainer(
-              duration: AppDimens.animFast,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: colors.activate.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppDimens.cardRadius),
-              ),
-              child: Text(
-                'onboarding_festival_pick_selected'.tr(args: ['$count']),
-                style: TextStyle(
-                  fontSize: AppDimens.fontSizeSm,
-                  fontWeight: FontWeight.w600,
-                  color: colors.activate,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppDimens.space12),
-          ],
-          LoadingButton(
-            label: count == 0
-                ? 'onboarding_pick_skip'.tr()
-                : 'onboarding_start'.tr(),
-            onPressed: submit,
-            isLoading: isSubmitting,
-            backgroundColor: colors.activate,
-            borderRadius: AppDimens.shapeButton,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── 페스티벌 선택 카드 ────────────────────────────────────────────────────────
-
-class _FestivalSelectCard extends StatelessWidget {
-  final FestivalPreview festival;
-  final bool selected;
-  final bool added;
-  final VoidCallback? onTap;
-
-  const _FestivalSelectCard({
-    required this.festival,
-    required this.selected,
-    required this.added,
-    required this.onTap,
-  });
-
-  Widget _buildPoster(BuildContext context, AbstractThemeColors colors) {
-    final checkSize = ResponsiveSize(context).w(22);
-    return AspectRatio(
-      aspectRatio: 2 / 3,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: AnimatedContainer(
-              duration: AppDimens.animFast,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny),
-                border: Border.all(
-                  color: selected ? colors.activate : Colors.transparent,
-                  width: 2.5,
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-                child: CachedNetworkImage(
-                  imageUrl: festival.posterUrl,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 260,
-                  placeholder: (_, _) =>
-                      const SkeletonBox(height: double.infinity),
-                  errorWidget: (_, _, _) => Container(
-                    color: colors.activate.withValues(alpha: 0.08),
-                    child: Icon(
-                      Icons.festival_rounded,
-                      color: colors.activate,
-                      size: 36,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (added)
-            Positioned.fill(
-              child: PickAddedBadge(label: 'onboarding_already_liked'.tr()),
-            ),
-          if (selected)
-            Positioned(
-              top: 6,
-              right: 6,
-              child: Container(
-                width: checkSize,
-                height: checkSize,
-                decoration: BoxDecoration(
-                  color: colors.activate,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  color: Theme.of(context).colorScheme.onPrimary,
-                  size: checkSize * (14 / 22),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          _buildPoster(context, colors),
-          const SizedBox(height: AppDimens.space6),
-          Text(
-            festival.displayTitle(context.isEnglish),
-            style: TextStyle(
-              fontSize: AppDimens.fontSizeSm,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? colors.activate : colors.textTitle,
-            ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+  Widget _buildCard(FestivalPreview festival) {
+    return PickCard(
+      imageUrl: festival.posterUrl,
+      name: festival.displayTitle(context.isEnglish),
+      imageAspectRatio: _gridLayout.imageAspectRatio,
+      memCacheWidth: 260,
+      fallbackIcon: Icons.festival_rounded,
+      selected: selectedIds.contains(festival.id),
+      added: addedIds.contains(festival.id),
+      addedLabel: 'onboarding_already_liked'.tr(),
+      onTap: toggleCallbackFor(festival.id),
     );
   }
 }

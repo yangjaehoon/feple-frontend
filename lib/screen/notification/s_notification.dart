@@ -20,6 +20,7 @@ import 'package:feple/screen/notification/notification_notifier.dart';
 import 'package:feple/screen/notification/w_notification_card.dart';
 import 'package:feple/screen/settings/s_notification_settings.dart';
 import 'package:feple/common/util/app_route.dart';
+import 'package:feple/common/widget/w_scroll_to_top_button.dart';
 import 'package:flutter/material.dart';
 import 'package:feple/common/util/responsive_size.dart';
 import 'package:feple/common/util/forced_refresh.dart';
@@ -210,7 +211,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
     return Scaffold(
       backgroundColor: colors.backgroundMain,
       floatingActionButton:
-          _showScrollToTop ? _buildScrollToTopButton(colors) : null,
+          _showScrollToTop
+              ? ScrollToTopButton(
+                  controller: _scrollController,
+                  heroTag: 'notifScrollTop',
+                )
+              : null,
       // AppBar/필터 칩은 각각 hasUnread·filter가 실제로 바뀔 때만 리빌드되도록
       // 별도 ValueNotifier로 구독 — 알림 하나를 읽음 처리할 때마다(다른 안 읽은
       // 알림이 남아있으면 hasUnread는 그대로) 화면 전체가 다시 그려지는 걸 방지
@@ -263,21 +269,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
       );
     }
     return _buildNotificationList(colors);
-  }
-
-  Widget _buildScrollToTopButton(AbstractThemeColors colors) {
-    return FloatingActionButton.small(
-      heroTag: 'notifScrollTop',
-      onPressed: () => _scrollController.animateTo(
-        0,
-        duration: AppDimens.animNormal,
-        curve: Curves.easeOut,
-      ),
-      backgroundColor: colors.surface,
-      foregroundColor: colors.textTitle,
-      elevation: 6,
-      child: const Icon(Icons.arrow_upward_rounded, size: 20),
-    );
   }
 
   Widget _buildAppBar(AbstractThemeColors colors) {

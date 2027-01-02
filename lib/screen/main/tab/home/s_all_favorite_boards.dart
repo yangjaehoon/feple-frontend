@@ -11,6 +11,7 @@ import 'package:feple/common/widget/w_secondary_app_bar.dart';
 import 'package:feple/model/favorite_board.dart';
 import 'package:feple/screen/main/tab/home/favorite_board_navigation.dart';
 import 'package:feple/screen/main/tab/home/w_board_settings_sheet.dart';
+import 'package:feple/common/widget/w_bottom_gradient_overlay.dart';
 import 'package:flutter/material.dart';
 
 class AllFavoriteBoardsScreen extends StatefulWidget {
@@ -189,33 +190,18 @@ class _GridBoardTile extends StatelessWidget {
   }
 
   Widget _buildNameOverlay(bool isEnglish) {
-    return Positioned(
-      bottom: 0,
-      left: 0,
-      right: 0,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.82),
-              Colors.black.withValues(alpha: 0.0),
-            ],
-          ),
+    return BottomGradientOverlay(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Text(
+        'favorite_board_name'.tr(args: [board.entityDisplayName(isEnglish)]),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: AppDimens.fontSizeSm,
+          fontWeight: FontWeight.w700,
         ),
-        child: Text(
-          'favorite_board_name'.tr(args: [board.entityDisplayName(isEnglish)]),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: AppDimens.fontSizeSm,
-            fontWeight: FontWeight.w700,
-          ),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
       ),
     );
   }

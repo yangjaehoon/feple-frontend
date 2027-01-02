@@ -1,3 +1,5 @@
+import 'festival_model.dart';
+import 'followed_artist.dart';
 import 'localized_text.dart';
 
 enum FavoriteBoardType { artist, festival }
@@ -30,4 +32,33 @@ extension FavoriteBoardListExtension on List<FavoriteBoard> {
     final map = {for (final b in this) b.boardId: b};
     return orderedIds.map((id) => map[id]).whereType<FavoriteBoard>().toList();
   }
+}
+
+/// 팔로우한 아티스트와 찜한 페스티벌로 고를 수 있는 게시판 전체 목록을 만든다.
+List<FavoriteBoard> buildFavoriteBoards(
+  List<FollowedArtist> artists,
+  List<FestivalModel> festivals,
+) {
+  return [
+    ...artists.map(
+      (artist) => FavoriteBoard(
+        boardId: 'artist_${artist.id}',
+        type: FavoriteBoardType.artist,
+        entityId: artist.id,
+        entityName: artist.name,
+        entityNameEn: artist.nameEn,
+        imageUrl: artist.profileImageUrl,
+      ),
+    ),
+    ...festivals.map(
+      (festival) => FavoriteBoard(
+        boardId: 'festival_${festival.id}',
+        type: FavoriteBoardType.festival,
+        entityId: festival.id,
+        entityName: festival.title,
+        entityNameEn: festival.titleEn,
+        imageUrl: festival.posterUrl,
+      ),
+    ),
+  ];
 }

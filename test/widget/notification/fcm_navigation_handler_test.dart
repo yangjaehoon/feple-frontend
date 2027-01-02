@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:feple/app.dart';
+import 'package:feple/common/app_events.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_model.dart';
 import 'package:feple/model/festival_model.dart';
@@ -268,19 +269,20 @@ void main() {
       verifyNever(() => unreadCount.getUnreadCount());
     });
 
-    testWidgets('알림 목록은 읽음 처리가 끝난 뒤에 열되 오래 기다리지 않는다', (tester) async {
+    testWidgets('읽음 처리가 느려도 알림 목록을 바로 열고, 끝나면 목록에 알린다', (tester) async {
       await pumpNavHost(tester);
+      final request = Completer<void>();
       when(() => notifications.markReadByPush(any()))
-          .thenAnswer((_) => Completer<void>().future);
+          .thenAnswer((_) => request.future);
+      final signalsBefore = AppEvents.pushMarkedRead.value;
 
-      final navigation = handler
-          .navigate({'type': 'ADMIN_BROADCAST', 'pushKey': 'push-key'});
-      await tester.pump(const Duration(seconds: 1));
-      expect(observer.pushCount, 0);
-
-      await tester.pump(const Duration(seconds: 1));
-      await navigation;
+      await handler.navigate({'type': 'ADMIN_BROADCAST', 'pushKey': 'push-key'});
       expect(observer.pushCount, 1);
+      expect(AppEvents.pushMarkedRead.value, signalsBefore);
+
+      request.complete();
+      await tester.idle();
+      expect(AppEvents.pushMarkedRead.value, signalsBefore + 1);
     });
   });
 }

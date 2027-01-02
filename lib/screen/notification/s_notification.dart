@@ -62,6 +62,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
     _notifier = NotificationNotifier();
     _scrollController.addListener(_onScroll);
     AppEvents.appResumed.addListener(_onAppResumed);
+    AppEvents.pushMarkedRead.addListener(_onPushMarkedRead);
     _notifier.addListener(_onNotifierChanged);
     _notifier.load();
   }
@@ -69,6 +70,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   @override
   void dispose() {
     AppEvents.appResumed.removeListener(_onAppResumed);
+    AppEvents.pushMarkedRead.removeListener(_onPushMarkedRead);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _notifier.removeListener(_onNotifierChanged);
@@ -86,6 +88,10 @@ class _NotificationScreenState extends State<NotificationScreen> {
   // refresh()는 실패 시 예외를 던지므로 자동 갱신 경로에서 그대로
   // 부르면 리스너 콜백 밖으로 빠져나가 unhandled async error가 된다
   void _onAppResumed() => unawaited(_notifier.refreshSilently());
+
+  /// 읽음 처리보다 먼저 나간 조회가 옛 상태를 저장해 뒀을 수 있어 서버에서 다시 받는다.
+  void _onPushMarkedRead() => unawaited(
+      withForcedRefresh(() => _notifier.refreshSilently(force: true)));
 
   void _onScroll() {
     final pixels = _scrollController.position.pixels;

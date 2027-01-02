@@ -28,9 +28,11 @@ class DeepLinkHandler {
   /// 탭한 경우 둘 다 처리한다. uriLinkStream이 첫 구독 시 콜드스타트 링크를
   /// 이미 한 번 재생해주므로(app_links 네이티브 구현) getInitialLink()를
   /// 따로 호출하면 같은 링크가 두 번 처리(화면 중복 push)된다 — 호출하지 않는다.
-  void init() {
+  ///
+  /// [canNavigate]가 false면(점검·강제 업데이트 화면) 그 위에 화면을 올리지 않고 링크를 버린다.
+  void init({required bool Function() canNavigate}) {
     _subscription = _appLinks.uriLinkStream.listen(
-      _handleUri,
+      (uri) => _handleUri(uri, canNavigate),
       onError: (e) => debugPrint('[DeepLink] 링크 스트림 오류: $e'),
     );
   }
@@ -39,7 +41,9 @@ class DeepLinkHandler {
     _subscription?.cancel();
   }
 
-  Future<void> _handleUri(Uri uri) async {
+  Future<void> _handleUri(Uri uri, bool Function() canNavigate) async {
+    // 카카오·구글 로그인 결과 URL도 여기로 온다. 인증 코드가 들어 있어 로그에도 남기지 않는다.
+    if (uri.scheme != ContentType.deepLinkScheme) return;
     final type = _parseContentType(uri.host);
     final id = uri.pathSegments.isEmpty ? null : int.tryParse(uri.pathSegments.first);
     if (type == null || id == null) {
@@ -50,8 +54,8 @@ class DeepLinkHandler {
     try {
       final screen = await resolveContentDestination(type, id);
       final nav = await _waitForNavigator();
-      if (nav == null) {
-        debugPrint('[DeepLink] 화면이 준비되지 않아 이동하지 못함: $uri');
+      if (nav == null || !canNavigate()) {
+        debugPrint('[DeepLink] 지금은 이동할 수 없는 화면: $uri');
         return;
       }
       unawaited(nav.push(rootNavigatorRoute(screen)));
@@ -60,7 +64,7 @@ class DeepLinkHandler {
     }
   }
 
-  /// 꺼진 앱이 링크로 열리면 링크가 Navigator보다 먼저 온다 — MaterialApp은 번역을
+  /// 꺼진 앱이 링크로 열리면 링크가 Navigator보다 먼저 올 수 있다 — MaterialApp은 번역을
   /// 다 읽은 뒤에야 Navigator를 만든다. 그때까지 프레임마다 확인하며 기다린다.
   Future<NavigatorState?> _waitForNavigator() async {
     final waited = Stopwatch()..start();

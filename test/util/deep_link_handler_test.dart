@@ -26,8 +26,10 @@ void main() {
   late StreamController<Uri> links;
   late _RecordingObserver observer;
   late DeepLinkHandler handler;
+  late bool canNavigate;
 
   setUp(() {
+    canNavigate = true;
     festivalService = MockFestivalService();
     if (sl.isRegistered<FestivalService>()) sl.unregister<FestivalService>();
     sl.registerSingleton<FestivalService>(festivalService);
@@ -64,7 +66,7 @@ void main() {
 
   // 꺼진 앱이 링크로 열리면 번역을 읽는 동안 Navigator가 아직 없다.
   testWidgets('화면이 준비되기 전에 온 링크도 준비된 뒤 해당 화면을 연다', (tester) async {
-    handler.init();
+    handler.init(canNavigate: () => canNavigate);
     await tester.pumpWidget(const SizedBox());
     links.add(Uri.parse('feple://festival/10'));
     await tester.pump();
@@ -72,15 +74,13 @@ void main() {
     expect(App.navigatorKey.currentState, isNull);
 
     await pumpApp(tester);
-    // 첫 화면의 push는 세지 않는다
-    observer.pushCount = 0;
     await tester.idle();
 
-    expect(observer.pushCount, 1);
+    expect(observer.pushCount, 2, reason: '첫 화면 + 링크 화면');
   });
 
   testWidgets('실행 중에 온 링크는 바로 해당 화면을 연다', (tester) async {
-    handler.init();
+    handler.init(canNavigate: () => canNavigate);
     await pumpApp(tester);
     observer.pushCount = 0;
 
@@ -90,12 +90,25 @@ void main() {
     expect(observer.pushCount, 1);
   });
 
+  testWidgets('점검·강제 업데이트 화면 위에는 열지 않는다', (tester) async {
+    canNavigate = false;
+    handler.init(canNavigate: () => canNavigate);
+    await pumpApp(tester);
+    observer.pushCount = 0;
+
+    links.add(Uri.parse('feple://festival/10'));
+    await tester.idle();
+
+    expect(observer.pushCount, 0);
+  });
+
   testWidgets('모르는 링크는 무시한다', (tester) async {
-    handler.init();
+    handler.init(canNavigate: () => canNavigate);
     await pumpApp(tester);
     observer.pushCount = 0;
 
     links.add(Uri.parse('feple://unknown/10'));
+    links.add(Uri.parse('kakao123://festival/10'));
     links.add(Uri.parse('feple://festival/abc'));
     await tester.idle();
 

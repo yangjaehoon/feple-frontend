@@ -85,6 +85,27 @@ void main() {
     });
   });
 
+  testWidgets('이름과 메모는 서버 허용 길이까지만 입력된다', (tester) async {
+    await pump(tester);
+
+    await tester.enterText(find.byType(TextField).first, 'a' * 150);
+    await tester.enterText(find.byType(TextField).last, 'b' * 300);
+
+    expect(find.text('a' * 100), findsOneWidget);
+    expect(find.text('b' * 255), findsOneWidget);
+  });
+
+  testWidgets('키보드가 올라온 작은 화면에서도 넘치지 않는다', (tester) async {
+    await pump(tester);
+
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+  });
+
   group('ArtistSuggestionSheet 제출', () {
     testWidgets('이름을 입력하고 제출하면 성공 후 닫힌다', (tester) async {
       when(() => mockService.submit(artistName: '새아티스트', note: null))

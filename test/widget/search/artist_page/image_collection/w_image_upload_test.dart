@@ -154,6 +154,35 @@ void main() {
     });
   });
 
+  testWidgets('제목이 공백뿐이면 제출되지 않는다', (tester) async {
+    await pump(tester);
+    await tester.pump();
+    await pickImage(tester);
+
+    await tester.enterText(find.byType(TextFormField), '   ');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump();
+
+    expect(find.text('required_field'.tr()), findsOneWidget);
+    verifyNever(() => mockPhotoService.uploadPhoto(any()));
+  });
+
+  testWidgets('페스티벌 목록을 못 불러오면 알리고 다시 시도할 수 있다', (tester) async {
+    when(() => mockScheduleService.fetchFestivals(1))
+        .thenAnswer((_) async => throw Exception('network'));
+    await pump(tester);
+    await tester.pump();
+    expect(find.text('err_fetch_data'.tr()), findsOneWidget);
+
+    when(() => mockScheduleService.fetchFestivals(1))
+        .thenAnswer((_) async => [_festival()]);
+    await tester.tap(find.text('retry'.tr()));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('err_fetch_data'.tr()), findsNothing);
+  });
+
   group('ImageUpload 제출', () {
     testWidgets('사진, 제목, 페스티벌을 모두 채우고 제출하면 업로드된다', (tester) async {
       when(() => mockPhotoService.uploadPhoto(any(

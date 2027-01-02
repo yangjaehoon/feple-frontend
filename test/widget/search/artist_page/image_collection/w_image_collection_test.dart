@@ -146,6 +146,22 @@ void main() {
     });
   });
 
+  testWidgets('첫 조회가 실패하면 사진 없음이 아니라 재시도를 안내한다', (tester) async {
+    when(() => mockPhotoService.fetchPhotos(1))
+        .thenAnswer((_) async => throw Exception('network'));
+    await pump(tester);
+    await tester.pump();
+    expect(find.text('photo_no_photos'.tr()), findsNothing);
+
+    when(() => mockPhotoService.fetchPhotos(1))
+        .thenAnswer((_) async => [_photo(title: '사진1')]);
+    await tester.tap(find.text('retry'.tr()));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('사진1'), findsOneWidget);
+  });
+
   group('ImageCollectionWidget 좋아요', () {
     testWidgets('좋아요 오버레이를 탭하면 toggleLike가 호출된다', (tester) async {
       when(() => mockPhotoService.fetchPhotos(1))

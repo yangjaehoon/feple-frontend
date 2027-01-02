@@ -46,7 +46,6 @@ void main() {
     mockFollowNotifier = MockArtistFollowNotifier();
     when(() => mockFollowNotifier.isFollowed).thenReturn(false);
     when(() => mockFollowNotifier.isLoading).thenReturn(false);
-    when(() => mockFollowNotifier.initFailed).thenReturn(false);
     when(() => mockFollowNotifier.followCount).thenReturn(0);
     when(() => mockFollowNotifier.followStatusKey).thenReturn('follow_done');
 

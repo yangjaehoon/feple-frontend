@@ -23,6 +23,10 @@ class SuggestionSheet extends StatefulWidget {
 }
 
 class _SuggestionSheetState extends State<SuggestionSheet> {
+  // 서버가 허용하는 길이
+  static const _maxNameLength = 100;
+  static const _maxNoteLength = 255;
+
   final _nameCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   bool _submitting = false;
@@ -88,17 +92,19 @@ class _SuggestionSheetState extends State<SuggestionSheet> {
               MediaQuery.paddingOf(context).bottom +
               24,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: AppDimens.space12),
-            const BottomSheetHandle(),
-            ..._buildHeader(colors),
-            ..._buildFormFields(colors),
-            const SizedBox(height: AppDimens.space20),
-            _buildSubmitButton(colors),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: AppDimens.space12),
+              const BottomSheetHandle(),
+              ..._buildHeader(colors),
+              ..._buildFormFields(colors),
+              const SizedBox(height: AppDimens.space20),
+              _buildSubmitButton(colors),
+            ],
+          ),
         ),
       ),
     );
@@ -131,6 +137,7 @@ class _SuggestionSheetState extends State<SuggestionSheet> {
       child: TextField(
         controller: _nameCtrl,
         autofocus: true,
+        maxLength: _maxNameLength,
         textInputAction: TextInputAction.next,
         onChanged: (_) {
           if (_nameError != null) setState(() => _nameError = null);
@@ -141,6 +148,7 @@ class _SuggestionSheetState extends State<SuggestionSheet> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppDimens.cardRadiusTiny)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           errorText: _nameError,
+          counterText: '',
         ),
       ),
     ),
@@ -150,6 +158,7 @@ class _SuggestionSheetState extends State<SuggestionSheet> {
       child: TextField(
         controller: _noteCtrl,
         maxLines: 3,
+        maxLength: _maxNoteLength,
         textInputAction: TextInputAction.done,
         decoration: InputDecoration(
           labelText: _key('note_label').tr(),

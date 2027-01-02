@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:feple/injection.dart';
 import 'package:feple/model/artist_photo.dart';
 import 'package:feple/screen/main/tab/search/artist_page/image_collection/artist_photo_notifier.dart';
@@ -62,6 +64,37 @@ void main() {
 
       expect(notifier.photos, isEmpty);
       expect(notifier.isLoading, false);
+      expect(notifier.loadError, isNotNull);
+      expect(notifier.errorKey, isNull, reason: '화면에 안내하므로 스낵바는 띄우지 않는다');
+    });
+
+    test('목록이 있을 때 재조회하면 로딩 표시 없이 유지하고, 실패하면 스낵바로만 알린다', () async {
+      when(() => mockService.fetchPhotos(1)).thenAnswer((_) async => [_photo()]);
+      await notifier.loadPhotos();
+      when(() => mockService.fetchPhotos(1)).thenThrow(Exception('network'));
+      final loading = <bool>[];
+      notifier.addListener(() => loading.add(notifier.isLoading));
+
+      await notifier.loadPhotos();
+
+      expect(loading, everyElement(isFalse));
+      expect(notifier.photos, hasLength(1));
+      expect(notifier.loadError, isNull);
+      expect(notifier.errorKey, 'err_fetch_data');
+    });
+
+    test('먼저 출발한 조회가 늦게 와도 새 목록을 덮지 않는다', () async {
+      final old = Completer<List<ArtistPhoto>>();
+      when(() => mockService.fetchPhotos(1)).thenAnswer((_) => old.future);
+      final first = notifier.loadPhotos();
+      when(() => mockService.fetchPhotos(1))
+          .thenAnswer((_) async => [_photo(id: 1), _photo(id: 2)]);
+      await notifier.loadPhotos();
+
+      old.complete([_photo(id: 1)]);
+      await first;
+
+      expect(notifier.photos, hasLength(2));
     });
   });
 
@@ -152,6 +185,19 @@ void main() {
       verify(() => mockService.fetchPhotos(1)).called(1);
     });
 
+    test('삭제에 성공하면 재조회가 실패해도 사진이 사라지고 오류를 알리지 않는다', () async {
+      when(() => mockService.fetchPhotos(1))
+          .thenAnswer((_) async => [_photo(id: 1), _photo(id: 2)]);
+      await notifier.loadPhotos();
+      when(() => mockService.deletePhoto(1, 1)).thenAnswer((_) async {});
+      when(() => mockService.fetchPhotos(1)).thenThrow(Exception('network'));
+
+      await notifier.deletePhoto(1);
+
+      expect(notifier.photos.single.photoId, 2);
+      expect(notifier.errorKey, isNull);
+    });
+
     test('삭제 실패 시 errorKey 설정', () async {
       when(() => mockService.deletePhoto(1, 1)).thenThrow(Exception('err'));
 
@@ -167,18 +213,18 @@ void main() {
           .thenAnswer((_) async {});
       when(() => mockService.fetchPhotos(1)).thenAnswer((_) async => []);
 
-      await notifier.updatePhoto(1, '새 제목', '새 설명');
+      expect(await notifier.updatePhoto(1, '새 제목', '새 설명'), isNull);
 
+      verify(() => mockService.fetchPhotos(1)).called(1);
       verify(() => mockService.updatePhoto(1, 1, '새 제목', '새 설명')).called(1);
     });
 
-    test('수정 실패 시 errorKey 설정', () async {
+    test('수정 실패 시 오류 문구 키를 돌려준다', () async {
       when(() => mockService.updatePhoto(any(), any(), any(), any()))
           .thenThrow(Exception('err'));
 
-      await notifier.updatePhoto(1, '제목', '설명');
-
-      expect(notifier.errorKey, 'photo_update_failed');
+      expect(await notifier.updatePhoto(1, '제목', '설명'), 'photo_update_failed');
+      expect(notifier.errorKey, isNull);
     });
   });
 }

@@ -13,7 +13,9 @@ sealed class PhotoDestination {
   static const other = PhotoCategory._(PhotoCategoryKind.other, '');
   static const categories = [daily, sns, other];
 
-  factory PhotoDestination.fromDescription(
+  /// 저장된 [desc]에 맞는 선택지. 목록에 없는 페스티벌이면 null — '기타'로 바꾸면
+  /// 제목만 고쳐 저장해도 페스티벌 이름이 지워진다.
+  static PhotoDestination? fromDescription(
       String desc, List<FestivalPreview> festivals) {
     if (desc == daily.description) return daily;
     if (desc == sns.description) return sns;
@@ -21,7 +23,7 @@ sealed class PhotoDestination {
     for (final f in festivals) {
       if (f.title == desc) return FestivalDestination(f);
     }
-    return other;
+    return null;
   }
 }
 

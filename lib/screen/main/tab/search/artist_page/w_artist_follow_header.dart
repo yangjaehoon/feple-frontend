@@ -4,8 +4,9 @@ import 'package:feple/screen/main/tab/search/artist_page/artist_follow_notifier.
 import 'package:feple/common/util/app_route.dart';
 import 'package:feple/common/util/login_gate.dart';
 import 'package:feple/common/util/navigation_guard.dart';
+import 'package:feple/provider/user_provider.dart';
 import 'package:flutter/material.dart';
-import '../../../../../common/app_events.dart';
+import 'package:provider/provider.dart';
 import 'image_collection/s_image_collection.dart';
 
 class ArtistFollowHeader extends StatefulWidget {
@@ -14,11 +15,15 @@ class ArtistFollowHeader extends StatefulWidget {
     required this.artistName,
     required this.artistId,
     required this.followNotifier,
+    this.onGalleryClosed,
   });
 
   final String artistName;
   final int artistId;
   final ArtistFollowNotifier followNotifier;
+
+  /// 갤러리에서 사진을 올리거나 지웠을 수 있으므로 돌아왔을 때 알린다.
+  final VoidCallback? onGalleryClosed;
 
   @override
   State<ArtistFollowHeader> createState() => _ArtistFollowHeaderState();
@@ -40,16 +45,26 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.followNotifier.updateUser(context.watch<UserProvider>().currentUserId);
+  }
+
+  @override
   void dispose() {
     _heartController.dispose();
     super.dispose();
   }
 
   Future<void> _toggleFollow() async {
+    // 로그인을 거치는 사이 실제 값이 도착할 수 있어 누른 순간의 의도를 먼저 잡아둔다
+    final wanted = !widget.followNotifier.isFollowed;
     if (!await ensureLoggedIn(context)) return;
     if (!mounted) return;
+    // 방금 로그인했으면 다음 프레임의 didChangeDependencies를 기다리지 않고 바로 알린다
+    widget.followNotifier.updateUser(context.read<UserProvider>().currentUserId);
     try {
-      await widget.followNotifier.toggle();
+      await widget.followNotifier.setFollowed(wanted);
       if (!mounted) return;
       // 성공 + 팔로우된 결과일 때만 축하 애니메이션 재생 — 실패 시 재생하면
       // 곧바로 뜨는 에러 스낵바와 모순되고, 언팔로우는 축하할 동작이 아님
@@ -58,12 +73,23 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
           if (mounted) _heartController.reverse();
         }));
       }
-      AppEvents.artistFollowChanged.value++;
       context.showSuccessSnackbar(widget.followNotifier.followStatusKey.tr());
     } catch (_) {
       if (!mounted) return;
       context.showErrorSnackbar('follow_failed'.tr());
     }
+  }
+
+  Future<void> _openGallery() async {
+    await Navigator.of(context, rootNavigator: true).push(
+      SlideRoute(
+        builder: (_) => ImageCollectionScreen(
+          artistName: widget.artistName,
+          artistId: widget.artistId,
+        ),
+      ),
+    );
+    if (mounted) widget.onGalleryClosed?.call();
   }
 
   Widget _buildNameRow() {
@@ -114,9 +140,7 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
         _buildActionIcon(
           icon: Icons.photo_library_rounded,
           label: 'action_gallery'.tr(),
-          onTap: () => guardedNavigate(() => Navigator.of(context, rootNavigator: true).push(
-            SlideRoute(builder: (context) => ImageCollectionScreen(artistName: widget.artistName, artistId: widget.artistId)),
-          )),
+          onTap: () => guardedNavigate(_openGallery),
         ),
       ],
     );
@@ -163,10 +187,8 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
     required bool isLoading,
     required AbstractThemeColors colors,
   }) {
-    final dimmed = widget.followNotifier.initFailed;
-    final alpha = dimmed ? 0.4 : 1.0;
     return GestureDetector(
-      onTap: (isLoading || dimmed) ? null : _toggleFollow,
+      onTap: isLoading ? null : _toggleFollow,
       child: AnimatedContainer(
         duration: AppDimens.animNormal,
         curve: Curves.easeInOut,
@@ -175,20 +197,20 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
           gradient: isFollowed
               ? null
               : LinearGradient(
-                  colors: [colors.activate.withValues(alpha: alpha), colors.activate.withValues(alpha: 0.75 * alpha)],
+                  colors: [colors.activate, colors.activate.withValues(alpha: 0.75)],
                 ),
-          color: isFollowed ? Colors.white.withValues(alpha: 0.2 * alpha) : null,
+          color: isFollowed ? Colors.white.withValues(alpha: 0.2) : null,
           borderRadius: BorderRadius.circular(AppDimens.cardRadius),
           border: isFollowed
-              ? Border.all(color: Colors.white.withValues(alpha: 0.4 * alpha), width: 1)
+              ? Border.all(color: Colors.white.withValues(alpha: 0.4), width: 1)
               : null,
         ),
-        child: _buildFollowButtonContent(isFollowed: isFollowed, isLoading: isLoading, alpha: alpha),
+        child: _buildFollowButtonContent(isFollowed: isFollowed, isLoading: isLoading),
       ),
     );
   }
 
-  Widget _buildFollowButtonContent({required bool isFollowed, required bool isLoading, double alpha = 1.0}) {
+  Widget _buildFollowButtonContent({required bool isFollowed, required bool isLoading}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -203,7 +225,7 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
               )
             : Icon(
                 isFollowed ? Icons.check_rounded : Icons.favorite_rounded,
-                color: Colors.white.withValues(alpha: alpha),
+                color: Colors.white,
                 size: 16,
               ),
         const SizedBox(width: AppDimens.space6),
@@ -214,8 +236,8 @@ class _ArtistFollowHeaderState extends State<ArtistFollowHeader>
           maintainState: true,
           child: Text(
             isFollowed ? 'following'.tr() : 'follow'.tr(),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: alpha),
+            style: const TextStyle(
+              color: Colors.white,
               fontWeight: FontWeight.w700,
               fontSize: AppDimens.fontSizeSm,
               letterSpacing: 0.3,

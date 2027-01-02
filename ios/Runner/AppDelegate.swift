@@ -42,3 +42,30 @@ import GoogleMaps
     }
   }
 }
+
+/// 앱이 꺼진 상태에서 홈 화면 바로가기로 열렸을 때, 선택한 바로가기를 한 번 더 전달한다.
+///
+/// firebase_messaging 16.x는 장면 연결 이벤트를 처리했는지 알려주는 반환값이 빠져 있어, Flutter가
+/// "이미 처리됨"으로 보고 바로가기를 quick_actions에 넘기지 않을 수 있다. 정상 전달돼 두 번 가도
+/// 같은 탭으로 이동할 뿐이다. firebase_messaging 17 이상(수정됨)으로 올리면 이 클래스를 지우고
+/// Info.plist의 UISceneDelegateClassName을 FlutterSceneDelegate로 되돌린다.
+@objc(SceneDelegate)
+class SceneDelegate: FlutterSceneDelegate {
+  private var launchShortcut: UIApplicationShortcutItem?
+
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    launchShortcut = connectionOptions.shortcutItem
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+  }
+
+  override func sceneDidBecomeActive(_ scene: UIScene) {
+    super.sceneDidBecomeActive(scene)
+    guard let shortcut = launchShortcut, let windowScene = scene as? UIWindowScene else { return }
+    launchShortcut = nil
+    super.windowScene(windowScene, performActionFor: shortcut, completionHandler: { _ in })
+  }
+}

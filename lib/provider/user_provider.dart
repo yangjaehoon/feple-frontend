@@ -254,9 +254,6 @@ class UserProvider with ChangeNotifier {
         // 다음에 로그인하는 계정에 이 계정의 캐시가 보이지 않도록 (logout과 같은 순서)
         await ApiCacheStore.clearAll();
         notifyListeners();
-        // 앱이 꺼진 사이 푸시가 아이콘에 붙인 숫자를 지운다 — 게스트는 개수를 조회하지 않아
-        // 여기서 지우지 않으면 다시 로그인할 때까지 남는다
-        sl<NotificationCountNotifier>().clear();
       }
       // 그 외(5xx, 네트워크 오류 등)는 오프라인 모드로 기존 user 유지
       rethrow;

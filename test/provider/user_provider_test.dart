@@ -207,9 +207,6 @@ void main() {
       final provider = await make();
       // 초기 캐시 로드 확인
       await Future.delayed(Duration.zero);
-      when(() => sl<NotificationCountable>().getUnreadCount())
-          .thenAnswer((_) async => 3);
-      await sl<NotificationCountNotifier>().load();
 
       await expectLater(
         provider.fetchUserFromToken(_testToken),
@@ -218,8 +215,6 @@ void main() {
 
       expect(provider.user, isNull);
       expect(_storage.containsKey(_kAccessToken), false);
-      expect(sl<NotificationCountNotifier>().count, 0,
-          reason: '이전 계정의 아이콘 숫자가 남으면 안 된다');
     });
 
     test('403 → user=null, 토큰 삭제', () async {

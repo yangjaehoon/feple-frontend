@@ -199,6 +199,19 @@ void main() {
     verify(() => mockNotificationCountable.getUnreadCount()).called(1);
   });
 
+  testWidgets('게스트로 앱에 돌아오면 이전 계정의 알림 숫자를 지운다', (tester) async {
+    await _pumpMainScreen(tester, FakeUserProvider());
+    when(() => mockNotificationCountable.getUnreadCount())
+        .thenAnswer((_) async => 4);
+    await sl<NotificationCountNotifier>().load();
+    expect(sl<NotificationCountNotifier>().count, 4);
+
+    AppEvents.appResumed.value++;
+    await tester.pump();
+
+    expect(sl<NotificationCountNotifier>().count, 0);
+  });
+
   testWidgets('앱으로 돌아오거나 푸시를 받으면 안 읽은 알림 개수를 다시 조회한다',
       (tester) async {
     final userProvider = FakeUserProvider();

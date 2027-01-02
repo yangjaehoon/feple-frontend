@@ -5,6 +5,7 @@ import 'package:dio/dio.dart' show DioException;
 import 'package:feple/auth/token_store.dart';
 import 'package:feple/injection.dart';
 import 'package:feple/provider/user_provider.dart';
+import 'package:feple/screen/notification/notification_count_notifier.dart';
 import 'package:feple/service/festival_cache_service.dart';
 import 'package:feple/service/user_service.dart';
 
@@ -22,6 +23,13 @@ class SessionBootstrapper {
   ///
   /// 절대 던지지 않는다 — 시작 경로에서 예외가 올라가면 스플래시가 남는다.
   Future<void> resolveIdentity() async {
+    await _resolveUser();
+    // 앱이 꺼진 사이 푸시가 아이콘에 붙인 이전 계정의 숫자를 지운다 — 게스트는 개수를
+    // 조회하지 않아, 여기서 지우지 않으면 다시 로그인할 때까지 남는다
+    if (_userProvider.user == null) sl<NotificationCountNotifier>().clear();
+  }
+
+  Future<void> _resolveUser() async {
     // 생성자의 캐시 로드가 먼저 끝나도록 기다린 뒤 네트워크로 갱신 —
     // 두 경로가 _user를 번갈아 쓰며 화면이 깜빡이는 경합 제거.
     // 캐시 로드가 실패해도(보안 스토리지 손상 등) 여기서 던지면 안 된다 —

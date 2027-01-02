@@ -133,6 +133,32 @@ void main() {
     verifyNever(() => mockService.fetchUserFromToken(any()));
   });
 
+  test('게스트로 시작하면 이전 계정의 알림 숫자를 지운다', () async {
+    when(() => sl<NotificationCountable>().getUnreadCount())
+        .thenAnswer((_) async => 3);
+    await sl<NotificationCountNotifier>().load();
+    final (_, bootstrapper) = await make();
+
+    await bootstrapper.resolveIdentity();
+
+    expect(sl<NotificationCountNotifier>().count, 0);
+  });
+
+  test('로그인 상태로 시작하면 알림 숫자를 지우지 않는다', () async {
+    _storage[_kAccessToken] = _testToken;
+    _storage[_kUserJson] = jsonEncode(_user().toJson());
+    when(() => mockService.fetchUserFromToken(_testToken))
+        .thenAnswer((_) async => _user());
+    when(() => sl<NotificationCountable>().getUnreadCount())
+        .thenAnswer((_) async => 3);
+    await sl<NotificationCountNotifier>().load();
+    final (_, bootstrapper) = await make();
+
+    await bootstrapper.resolveIdentity();
+
+    expect(sl<NotificationCountNotifier>().count, 3);
+  });
+
   // 스플래시가 붙잡히던 원인 — 이미 아는 유저의 프로필 갱신을 기다렸다.
   test('캐시된 유저가 있으면 네트워크 갱신을 기다리지 않는다', () async {
     _storage[_kAccessToken] = _testToken;

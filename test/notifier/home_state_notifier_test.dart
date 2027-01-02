@@ -380,6 +380,39 @@ void main() {
       expect(notifier.boards, hasLength(3));
     });
 
+    test('강제 새로고침 중에는 앱 복귀 자동 갱신이 끼어들지 않는다', () async {
+      // 첫 로딩이 실패한 상태 — 자동 갱신이 생략되지 않는 조건
+      when(() => mockUserService.fetchLikedFestivals(1)).thenThrow(Exception('오류'));
+      await notifier.init(1);
+      when(() => mockUserService.fetchLikedFestivals(1)).thenAnswer((_) async => [_festival()]);
+      final fresh = Completer<List<FollowedArtist>>();
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) => fresh.future);
+      final pulled = notifier.refresh(force: true);
+      await pumpEventQueue();
+
+      when(() => mockUserService.fetchFollowingArtists(1))
+          .thenAnswer((_) async => [_artist(id: 1, name: '옛캐시')]);
+      await notifier.refresh();
+      fresh.complete([_artist(id: 2, name: '서버최신')]);
+      await pulled;
+
+      expect(notifier.artists!.single.name, '서버최신');
+    });
+
+    test('재시도해도 이미 표시 중인 목록은 지우지 않는다', () async {
+      when(() => mockUserService.fetchFollowingArtists(1)).thenThrow(Exception('오류'));
+      await notifier.init(1);
+      when(() => mockUserService.fetchFollowingArtists(1)).thenAnswer((_) async => [_artist()]);
+      await notifier.refreshArtists();
+      when(() => mockUserService.fetchLikedFestivals(1)).thenThrow(Exception('오류'));
+
+      await notifier.retry();
+
+      expect(notifier.artists, hasLength(1));
+      expect(notifier.festivals, isNull);
+      expect(notifier.error, isNotNull);
+    });
+
     test('나중 조회가 실패하면 먼저 출발한 응답을 반영한다', () async {
       await notifier.init(1);
       final old = Completer<List<FollowedArtist>>();

@@ -47,6 +47,9 @@ class HomeStateNotifier extends SafeChangeNotifier {
   /// 겹친 loadData 중 마지막 것만 error를 세우게 한다.
   int _latestLoadId = 0;
 
+  /// 진행 중인 강제 새로고침 수.
+  int _forcedLoadsInFlight = 0;
+
   // 이미 표시 중인 데이터가 있어 화면을 에러로 덮지 않는 경우에도 갱신 실패는
   // 알려야 한다 — UI가 스낵바로 표시한 뒤 clearRefreshError()로 비우는 일회성 값.
   String? _refreshError;
@@ -128,7 +131,7 @@ class HomeStateNotifier extends SafeChangeNotifier {
       final artistsRequest = _artists.startRequest();
       final festivalsRequest = _festivals.startRequest();
       final (fetchedArtists, fetchedFestivals) = await (forceNetwork
-          ? withForcedRefresh(() => _fetchUserData(id))
+          ? _fetchForced(id)
           : _fetchUserData(id));
       // 비동기 완료 시점에 userId가 바뀌었으면 다른 init() 호출 중 — 결과 버림
       if (userId != id) return null;
@@ -148,6 +151,17 @@ class HomeStateNotifier extends SafeChangeNotifier {
     }
     safeNotify();
     return null;
+  }
+
+  Future<(List<FollowedArtist>, List<FestivalModel>)> _fetchForced(
+    int id,
+  ) async {
+    _forcedLoadsInFlight++;
+    try {
+      return await withForcedRefresh(() => _fetchUserData(id));
+    } finally {
+      _forcedLoadsInFlight--;
+    }
   }
 
   void _resetData() {
@@ -200,6 +214,9 @@ class HomeStateNotifier extends SafeChangeNotifier {
   /// force 새로고침은 Dio SWR 캐시도 건너뛴다 (당겨서 새로고침 = 실제 네트워크).
   Future<void> refresh({bool force = false}) async {
     if (!force && !_staleness.isStale && _isLoaded) return;
+    // 자동 갱신은 캐시로 바로 응답받을 수 있다 — 진행 중인 강제 새로고침보다 나중에
+    // 출발하면 옛 캐시가 "더 최근 조회"가 되어 서버 응답을 버리게 된다
+    if (!force && _forcedLoadsInFlight > 0) return;
     Object? failure;
     try {
       failure = await loadData(forceNetwork: force);
@@ -251,8 +268,9 @@ class HomeStateNotifier extends SafeChangeNotifier {
     if (userId == id && !isDisposed) artistsChanges.notifyListeners();
   }
 
+  // 한쪽 섹션만 실패해 있을 수 있으므로 이미 표시 중인 목록은 지우지 않는다
   Future<void> retry() async {
-    _resetData();
+    error = null;
     safeNotify();
     await loadData(forceNetwork: true);
   }

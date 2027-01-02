@@ -171,17 +171,20 @@ class _MyAppState extends State<MyApp> {
     DioClient.onUserBanned = () => showBanDialog(userProvider);
     DioClient.onAgeVerificationRequired = () async =>
         userProvider.markAgeVerificationRequired();
-    unawaited(_startSession());
     // 딥링크는 로그인/온보딩 상태와 무관하게 동작해야 하는데 App은 나이확인·
     // 온보딩·점검 게이트 화면에서는 트리에 없다 — 그래서 App이 아니라 유일한
     // MaterialApp을 갖는 이 위젯에서 초기화한다.
-    // Navigator가 첫 프레임에 아직 마운트되지 않았을 수 있어 post-frame으로 미룬다.
+    sl<DeepLinkHandler>().init(
+      ready: _startSession(),
+      canNavigate: () =>
+          mounted &&
+          !_appConfig.isUnderMaintenance &&
+          !_appConfig.requiresForceUpdate,
+    );
     // (QuickActionHandler.register()는 '.tr()'을 쓰는데 이 시점엔 EasyLocalization
     // 번역 로딩이 아직 안 끝나 원본 키가 그대로 나가는 문제가 실측으로 확인돼
     // app.dart의 App.initState()로 옮겼다 — App은 MaterialApp의 home이라
     // localizationsDelegates가 로딩을 끝낸 뒤에야 빌드된다)
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => sl<DeepLinkHandler>().init());
   }
 
   @override

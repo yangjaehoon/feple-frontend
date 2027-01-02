@@ -73,6 +73,7 @@ void main() {
       expect(request.body, contains('"token":"fcm-token-1"'));
       expect(request.body, contains('"language":"en"'));
       expect(request.body, contains('"platform":"$expectedPlatform"'));
+      expect(request.body, contains('"supportsBadge":true'));
     });
 
     test('토큰이 null이면 서버 호출을 하지 않는다', () async {
